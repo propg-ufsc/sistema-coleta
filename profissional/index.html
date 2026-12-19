@@ -1,0 +1,1890 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema Coleta Programas Profissionais (todas as áreas) · PROPG/UFSC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+/* =====================================================================
+   CONFIGURAÇÃO — edite apenas este bloco
+   Uma página por área. Esta é a dos programas profissionais (mestrado e doutorado profissionais).
+   Categorias e campos: planilha "Menu-base docente - PPGs profissionais" (base: ficha profissional de
+   Ciências Biológicas II, cotejada com Farmácia, Saúde Coletiva e Ciência de Alimentos).
+   ===================================================================== */
+const CONFIG = {
+  area: 'profissional',                           // identifica a área nos arquivos gerados
+  titulo: 'Sistema Coleta Programas Profissionais',
+  complemento: '(todas as áreas)',                // aparece ao lado do título, em fonte menor
+  subtitulo: 'Pró-Reitoria de Pós-Graduação – UFSC',
+  colegio: 'Mestrados e doutorados profissionais',
+  modalidade: 'Programas profissionais',
+  quadrienio: '2025–2028',
+  anos: [2025, 2026, 2027, 2028],
+  anoPadrao: 2026,
+  prazo: '',              // ex.: '15/12/2026' (aparece no topo; '' oculta)
+  emailDestino: '',       // deixe '' : cada docente envia à secretaria do seu programa
+  programas: [],          // sugestões ao digitar o programa. Vazia = texto livre
+  vinculos: ['Permanente','Colaborador','Visitante'],   // vínculo do docente com o programa (campo obrigatório)
+  // Senha do painel do programa: '' = sem senha (abre direto).
+  senhaHash: '',
+  // Paleta da página: azul-marinho com detalhe âmbar (diferente do azul-petróleo de Ciências da Vida)
+  cores: {
+    marca:'#1F4E8C',      // títulos e faixa
+    pri:'#1A4378',        // botões e links (contraste AA com branco)
+    'pri-2':'#E8EFF8',    // fundos de destaque
+    'borda-azul':'#AFC3E0',
+    broto:'#E0A33A',      // âmbar: fim da faixa e borda dos avisos
+    salvia:'#5C7FB0',     // transição da faixa
+    bg:'#F3F6FA', line:'#D9E2EE'
+  },
+  proposito: 'Ela reúne, num só lugar, as atividades dos docentes que os programas profissionais precisam para a Plataforma Sucupira da CAPES, com foco nos setores profissionais e na aplicação do conhecimento: 18 categorias em quatro blocos. Indicações de destaque, de trabalhos de conclusão e de casos de impacto são candidaturas: a seleção final é do programa.'
+};
+
+/* =====================================================================
+   CATEGORIAS — planilha da PROPG (18 categorias em 4 blocos)
+   tipo: text | textarea | number | date | year | select | radio | multi | pessoas
+   larg: full | half | third · grupos: {Grupo:[opções]} mostra a lista agrupada
+   ===================================================================== */
+const BLOCO_A = 'A. Formação e produção', BLOCO_B = 'B. Pesquisa e cooperação', BLOCO_C = 'C. Inserção acadêmica e profissional', BLOCO_D = 'D. Impacto e transformação profissional';
+const SIM_NAO = ['Sim','Não'];
+const ABRANG = ['Local','Regional','Nacional','Internacional'];
+const COAUTORIA = ['Outro(s) docente(s) do programa','Discente(s)','Egresso(s) (até 5 anos da defesa)','Profissional(is) do setor-alvo','Pesquisador(es) de outra instituição do Brasil','Pesquisador(es) de instituição estrangeira'];
+const SETORES = ['Serviços de saúde/SUS','Setor público','Setor privado','Setor produtivo ou indústria','Setor educacional','Setor agroalimentar','Cooperativa','ONG ou associação','Comunidade','Outro'];
+const destaqueCampos = [
+  {id:'destaque',label:'Indicar como potencial destaque?',tipo:'radio',opcoes:SIM_NAO,larg:'half',ajuda:'1 por ano de atuação, até 4 no quadriênio, com pelo menos 2 PTT no conjunto; a seleção é do programa'},
+  {id:'justDestaque',label:'Justificativa do destaque (se indicado)',tipo:'textarea',larg:'full'}
+];
+/* Aba "Internacionalização": 4 dimensões (B 3.1.1), 22 tipos */
+const INTERNACIONAL = {
+  'Mobilidade e formação': ['Atuação como visitante em instituição, serviço ou centro de pesquisa estrangeiro','Missão de pesquisa, ensino ou trabalho técnico no exterior','Estágio pós-doutoral ou formação docente no exterior','Recepção/colaboração com pesquisador ou profissional estrangeiro','Orientação/coorientação de tese em cotutela','Supervisão de mobilidade ou intercâmbio discente'],
+  'Cooperação e fomento': ['Participação em convênio oficial com instituição estrangeira','Coordenação/participação em projeto de cooperação internacional','Participação em rede científica ou profissional internacional','Parceria tecnológica com empresa, laboratório ou serviço estrangeiro','Captação de recursos de agência internacional','Participação em edital internacional'],
+  'Produção e inovação': ['Artigo em coautoria com grupo estrangeiro','PTT desenvolvido em cooperação internacional','Transferência de conhecimento/tecnologia a instituição estrangeira'],
+  'Inserção e reconhecimento': ['Participação em comitê internacional de agência de fomento','Atuação em diretoria de sociedade científica internacional','Editor ou membro de corpo editorial de periódico internacional','Comissão organizadora de congresso internacional','Conferência/palestra ou apresentação em evento internacional','Prêmio ou reconhecimento internacional','Outra interação internacional relevante ao perfil profissional']
+};
+/* Tipos que só existem no card de Internacionalização (o resto vem marcado nos outros cards) */
+const INTL_CARD = {
+  'Mobilidade e formação': INTERNACIONAL['Mobilidade e formação'],
+  'Inserção e reconhecimento': ['Outra interação internacional relevante ao perfil profissional']
+};
+const CATEGORIAS = [
+ /* ---------------- A. Formação e produção ---------------- */
+ {id:'producaoBib', bloco:BLOCO_A, titulo:'Produção bibliográfica e potenciais destaques', aba:'Produção bibliográfica',
+  desc:'Artigos científicos, de revisão, técnicos ou de divulgação, livros, capítulos e outros tipos admitidos pela área.',
+  hint:'Os artigos contam por percentis, calculados pelo programa: não confunda outras produções com artigos elegíveis. Destaques: 1 por ano de atuação, até 4, com pelo menos 2 produtos técnico-tecnológicos no conjunto.',
+  resumo:['titulo','tipoProd','ano'],
+  campos:[
+   {id:'titulo',label:'Título',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoProd',label:'Tipo',tipo:'select',opcoes:['Artigo científico','Artigo de revisão','Artigo técnico ou de divulgação','Livro','Capítulo de livro','Outro tipo admitido pela área'],obrig:1,larg:'third'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'doi',label:'DOI ou ISBN',tipo:'text',larg:'third'},
+   {id:'veiculo',label:'Periódico ou editora',tipo:'text',larg:'half'},
+   {id:'linha',label:'Linha ou projeto',tipo:'text',larg:'half'},
+   {id:'autores',label:'Autores, na ordem de autoria',tipo:'text',larg:'full'},
+   {id:'coautoria',label:'Coautoria com',tipo:'multi',opcoes:COAUTORIA,larg:'full'},
+   {id:'paisExt',label:'País do grupo estrangeiro',tipo:'text',larg:'third',ajuda:'se houver coautor do exterior'},
+   {id:'tcc',label:'Relação com trabalho de conclusão (título ou discente)',tipo:'text',larg:'half'},
+   ...destaqueCampos
+  ]},
+ {id:'ptt', bloco:BLOCO_A, titulo:'Produtos técnico-tecnológicos e potenciais destaques', aba:'Produtos técnico-tecnológicos',
+  desc:'Patentes, software, protocolos/POP, testes ou diagnósticos, fármacos ou vacinas em desenvolvimento, produtos e processos, bases de dados, material didático, ferramentas gerenciais, modelos de negócio, notas técnicas, tecnologia social e inovação agroalimentar.',
+  hint:'<b>Cadastre o produto uma vez</b> e atualize a situação (depósito, concessão, licenciamento): eventos da mesma propriedade intelectual não são produtos novos. A adoção e a transferência ao setor vão no card "Inovação, transferência e implementação". A classificação e os estratos seguem a tabela oficial da área, aplicada pelo programa.',
+  resumo:['titulo','tipoPtt','ano'],
+  campos:[
+   {id:'titulo',label:'Título',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoPtt',label:'Tipo do PTT',tipo:'select',opcoes:['Patente de produto ou processo','Software','Protocolo ou POP','Teste ou diagnóstico','Fármaco ou vacina em desenvolvimento','Produto ou processo não patenteável','Base de dados','Manual ou material didático','Ferramenta gerencial','Modelo de negócio','Nota técnica','Tecnologia social','Inovação agroalimentar','Startup','Outro admitido pela área'],obrig:1,larg:'half'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'idProduto',label:'ID (registro, NIT, INPI)',tipo:'text',larg:'third'},
+   {id:'linha',label:'Linha ou projeto de pesquisa',tipo:'text',obrig:1,larg:'half'},
+   {id:'autores',label:'Autoria (docentes, discentes, egressos e externos)',tipo:'text',obrig:1,larg:'full'},
+   {id:'coautoria',label:'Coautoria com',tipo:'multi',opcoes:COAUTORIA,larg:'full'},
+   {id:'setor',label:'Setor-alvo',tipo:'select',opcoes:SETORES,larg:'third'},
+   {id:'estagio',label:'Estágio de desenvolvimento',tipo:'select',opcoes:['Em desenvolvimento','Protótipo','Validado','Disponível','Implantado ou adotado'],larg:'third'},
+   {id:'registroPI',label:'Propriedade intelectual',tipo:'select',opcoes:['Não se aplica','Depósito','Concessão','Registro','Licenciamento'],larg:'third'},
+   {id:'problema',label:'Problema profissional atendido',tipo:'textarea',larg:'full',ajuda:'obrigatório se indicar como destaque'},
+   {id:'inovacao',label:'Inovação e aplicabilidade',tipo:'textarea',larg:'full'},
+   {id:'coopIntl',label:'Em cooperação internacional?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'paisExt',label:'País do parceiro estrangeiro',tipo:'text',larg:'third'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'},
+   ...destaqueCampos
+  ]},
+ {id:'tccs', bloco:BLOCO_A, titulo:'Trabalhos de conclusão orientados com potencial de destaque', aba:'Trabalhos de conclusão',
+  desc:'Dissertações, teses ou equivalentes que você orientou, de natureza aplicada, com solução inovadora ou produto/processo vinculado à defesa.',
+  hint:'Somente trabalhos que você orientou ou coorientou. O programa seleciona os 4 melhores do quadriênio, com justificativa de até 250 palavras cada; não é preciso indicar 4 por docente.',
+  resumo:['titulo','nivel','ano'],
+  campos:[
+   {id:'titulo',label:'Título',tipo:'text',obrig:1,larg:'full'},
+   {id:'nivel',label:'Nível',tipo:'select',opcoes:['Mestrado profissional','Doutorado profissional'],obrig:1,larg:'third'},
+   {id:'ano',label:'Ano da defesa',tipo:'year',obrig:1,larg:'third'},
+   {id:'discente',label:'Discente',tipo:'text',larg:'third'},
+   {id:'linha',label:'Linha de pesquisa',tipo:'text',larg:'half'},
+   {id:'produto',label:'Produto associado (PTT)',tipo:'text',larg:'half'},
+   {id:'problema',label:'Problema profissional',tipo:'textarea',larg:'full'},
+   {id:'inovacao',label:'Originalidade, inovação e adequação ao nível',tipo:'textarea',larg:'full'},
+   {id:'justificativa',label:'Justificativa',tipo:'textarea',obrig:1,maxPal:250,larg:'full'},
+   {id:'evidencia',label:'Evidência (repositório, link)',tipo:'text',larg:'full'}
+  ]},
+ {id:'formacao', bloco:BLOCO_A, titulo:'Formação profissional e integração com ensino e serviço', aba:'Formação e serviço',
+  desc:'Formação em serviço, orientação de projeto aplicado, coorientação profissional, atividade curricular inovadora, formação em ética, integridade científica e biossegurança, orientação de IC/IT/TCC e docência na graduação.',
+  hint:'Registre a sua atuação, não a grade de disciplinas do programa (que vem do CAPG). <b>Não informe dados de pacientes.</b>',
+  resumo:['descricao','tipoForm','inicio'],
+  campos:[
+   {id:'descricao',label:'Atividade (título, disciplina ou projeto)',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoForm',label:'Tipo',tipo:'select',opcoes:['Formação em serviço','Orientação de projeto aplicado','Coorientação profissional','Atividade curricular inovadora','Formação em ética, integridade científica e biossegurança','Orientação de IC/IT','Orientação de TCC','Docência na graduação'],obrig:1,larg:'half'},
+   {id:'instituicao',label:'Instituição ou setor profissional',tipo:'text',larg:'half'},
+   {id:'publico',label:'Público',tipo:'text',larg:'half'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'vinculoCurricular',label:'Vínculo curricular',tipo:'text',larg:'half'},
+   {id:'resultado',label:'Produto ou resultado',tipo:'textarea',larg:'full'}
+  ]},
+
+ /* ---------------- B. Pesquisa e cooperação ---------------- */
+ {id:'internacional', bloco:BLOCO_B, titulo:'Internacionalização: mobilidade e formação', aba:'Mobilidade internacional',
+  desc:'Visitante em instituição ou serviço estrangeiro, missões no exterior, pós-doutorado ou formação docente no exterior, recepção de estrangeiros, cotutela e supervisão de mobilidade discente.',
+  hint:'<b>O resto da internacionalização não é cadastrado aqui</b>: marque no próprio card (coautoria com grupo estrangeiro, PTT em cooperação, convênios e projetos internacionais, transferência a instituição estrangeira, eventos, editoria, comitês e prêmios internacionais). O painel do programa junta tudo nas quatro dimensões. Mobilidade discente só quando ligada à sua orientação.',
+  resumo:['titulo','subtipo','inicio'],
+  campos:[
+   {id:'titulo',label:'Título ou descrição (instituição, objetivo…)',tipo:'text',obrig:1,larg:'full'},
+   {id:'subtipo',label:'Tipo',tipo:'select',grupos:INTL_CARD,obrig:1,larg:'full'},
+   {id:'instituicao',label:'Instituição ou serviço estrangeiro',tipo:'text',larg:'half'},
+   {id:'pais',label:'País',tipo:'text',obrig:1,larg:'third'},
+   {id:'setor',label:'Setor',tipo:'select',opcoes:SETORES,larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'financiamento',label:'Financiamento',tipo:'text',larg:'half'},
+   {id:'resultado',label:'Resultado',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'convenios', bloco:BLOCO_B, titulo:'Convênios, acordos e parcerias com setores profissionais', aba:'Convênios e parcerias',
+  desc:'Parcerias com serviços de saúde/SUS, órgãos públicos, empresas, indústrias farmacêutica ou de alimentos, laboratórios, cooperativas, ONGs e associações; redes de pesquisa ou serviços; cooperação interinstitucional.',
+  hint:'Registre a sua participação efetiva e a interação, não o cadastro institucional. Indique se o acordo está firmado, se é uma parceria ativa sem acordo formal ou se ainda está em tratativa.',
+  resumo:['titulo','natureza','inicio'],
+  campos:[
+   {id:'titulo',label:'Acordo ou parceria',tipo:'text',obrig:1,larg:'full'},
+   {id:'organizacao',label:'Organização parceira',tipo:'text',obrig:1,larg:'half'},
+   {id:'natureza',label:'Natureza do parceiro',tipo:'select',opcoes:['Serviço de saúde/SUS','Órgão público','Setor produtivo ou empresa','Indústria farmacêutica','Indústria de alimentos','Laboratório','Cooperativa','ONG','Associação','Rede de pesquisa ou serviços','Cooperação interinstitucional'],obrig:1,larg:'half'},
+   {id:'situacao',label:'Situação',tipo:'select',opcoes:['Acordo firmado','Parceria ativa sem acordo formal','Em tratativa'],larg:'third'},
+   {id:'idAcordo',label:'ID do acordo',tipo:'text',larg:'third'},
+   {id:'ambito',label:'Âmbito',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third'},
+   {id:'paisExt',label:'País do parceiro (se internacional)',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início da vigência',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim da vigência',tipo:'date',larg:'third'},
+   {id:'problema',label:'Problema ou demanda do parceiro',tipo:'textarea',larg:'full'},
+   {id:'resultados',label:'Resultados',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'solidariedade', bloco:BLOCO_B, titulo:'Mobilidade nacional, solidariedade e cooperação territorial', aba:'Solidariedade e território',
+  desc:'Missões, docência ou visita técnica, estágio pós-doutoral, recepção de visitante, apoio a programa ou serviço em outra região, cooperação local, regional e nacional, interiorização e formação solidária.',
+  hint:'É preciso evidência de ação sua, não apenas vínculo.',
+  resumo:['instituicao','modalidade','inicio'],
+  campos:[
+   {id:'instituicao',label:'Instituição ou setor beneficiado',tipo:'text',obrig:1,larg:'full'},
+   {id:'modalidade',label:'Modalidade',tipo:'select',opcoes:['Missão','Docência ou visita técnica','Estágio pós-doutoral','Recepção de visitante','Apoio a PPG ou serviço em outra região','Cooperação local','Cooperação regional','Cooperação nacional','Interiorização','Formação solidária'],obrig:1,larg:'half'},
+   {id:'territorio',label:'Território (município ou região)',tipo:'text',larg:'half'},
+   {id:'publico',label:'Público',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'contribuicao',label:'Sua contribuição',tipo:'textarea',obrig:1,larg:'full'},
+   {id:'resultados',label:'Resultados',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'projetos', bloco:BLOCO_B, titulo:'Projetos aplicados, inovação, fomento e captação de recursos', aba:'Projetos e fomento',
+  desc:'Projetos científicos, tecnológicos ou de inovação, projetos demandados por setor profissional, editais submetidos ou aprovados, bolsas PQ/DT, patrocínio ou financiamento de empresa ou agência.',
+  hint:'Ligue o projeto à demanda profissional e à participação discente. Um projeto coletivo é contado uma vez, mesmo que vários docentes o cadastrem: não multiplique o valor. Valor de bolsa pessoal não é obrigatório.',
+  resumo:['titulo','tipoProj','inicio'],
+  campos:[
+   {id:'titulo',label:'Projeto',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoProj',label:'Tipo',tipo:'select',opcoes:['Projeto científico','Projeto tecnológico','Projeto de inovação','Projeto demandado por setor profissional','Edital submetido','Edital aprovado','Bolsa PQ/DT ou similar','Patrocínio ou financiamento de empresa','Financiamento de agência'],obrig:1,larg:'half'},
+   {id:'idProjeto',label:'ID do projeto (SIGPEX ou agência)',tipo:'text',larg:'third'},
+   {id:'setorDemandante',label:'Setor demandante',tipo:'text',larg:'half'},
+   {id:'agencia',label:'Agência ou empresa',tipo:'text',larg:'half'},
+   {id:'edital',label:'Edital',tipo:'text',larg:'third'},
+   {id:'situacao',label:'Situação',tipo:'select',opcoes:['Submetido','Aprovado','Em andamento','Concluído','Não aprovado'],larg:'third'},
+   {id:'ambito',label:'Âmbito (agência ou parceria)',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third'},
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'linha',label:'Linha de pesquisa',tipo:'text',larg:'half'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'valor',label:'Valor total do projeto (R$)',tipo:'number',passo:'0.01',larg:'third',ajuda:'quando pertinente'},
+   {id:'resultado',label:'Resultado',tipo:'textarea',larg:'full'}
+  ]},
+
+ /* ---------------- C. Inserção acadêmica e profissional ---------------- */
+ {id:'eventos', bloco:BLOCO_C, titulo:'Organização e participação em eventos científicos e profissionais', aba:'Eventos',
+  desc:'Congressos, seminários, workshops técnicos, jornadas profissionais e eventos para o setor-alvo: organização, comissão científica, conferência ou palestra, apresentação de trabalho e participação.',
+  hint:'Escolha o seu papel: organização, conferência, apresentação e presença são diferentes. Participar de evento não é, por si, produto técnico.',
+  resumo:['evento','ano','abrangencia'],
+  campos:[
+   {id:'evento',label:'Nome do evento',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoEv',label:'Tipo de evento',tipo:'select',opcoes:['Congresso','Seminário','Workshop técnico','Jornada profissional','Evento para o setor-alvo','Outro'],larg:'third'},
+   {id:'instituicao',label:'Instituição promotora',tipo:'text',larg:'half'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'inicio',label:'Data',tipo:'date',larg:'third'},
+   {id:'abrangencia',label:'Abrangência',tipo:'select',opcoes:ABRANG,larg:'third'},
+   {id:'pais',label:'País',tipo:'text',larg:'third',ajuda:'em branco se no Brasil'},
+   {id:'publicoEv',label:'Público',tipo:'select',opcoes:['Acadêmico','Profissional','Misto'],larg:'third'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'link',label:'Link',tipo:'text',larg:'full'}
+  ]},
+ {id:'pareceres', bloco:BLOCO_C, titulo:'Pareceres, avaliações e bancas externas', aba:'Pareceres e bancas',
+  desc:'Pareceres científicos, avaliação de projetos e editais, avaliações técnicas especializadas, bancas externas e pareceres para agências, órgãos reguladores ou entidades profissionais.',
+  hint:'<b>Não informe teor confidencial.</b> Nota técnica registrada como produto vai em Produtos técnico-tecnológicos; aqui você pode indicar o vínculo.',
+  resumo:['entidade','natureza','ano'],
+  campos:[
+   {id:'entidade',label:'Entidade',tipo:'text',obrig:1,larg:'full'},
+   {id:'natureza',label:'Natureza',tipo:'select',opcoes:['Parecer científico','Avaliação de projeto ou edital','Avaliação técnica especializada','Banca externa','Parecer para agência de fomento','Parecer para órgão regulador','Parecer para entidade profissional'],obrig:1,larg:'half'},
+   {id:'papelPar',label:'Papel',tipo:'select',opcoes:['Parecerista','Avaliador(a)','Membro de banca','Presidente de banca'],larg:'third'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'data',label:'Data',tipo:'date',larg:'third'},
+   {id:'ambito',label:'Âmbito',tipo:'select',opcoes:ABRANG,larg:'third'},
+   {id:'quantidade',label:'Quantidade',tipo:'number',larg:'third'},
+   {id:'vinculoPtt',label:'Produto técnico vinculado (se houver)',tipo:'text',larg:'half'},
+   {id:'evidencia',label:'Evidência não sigilosa',tipo:'text',larg:'half'}
+  ]},
+ {id:'editorial', bloco:BLOCO_C, titulo:'Atuação editorial',
+  desc:'Editor(a)-chefe, associado(a) ou convidado(a), membro de corpo ou conselho editorial, edição temática de periódico.',
+  hint:'Revisão pontual de artigo vai em Pareceres.',
+  resumo:['veiculo','funcao','inicio'],
+  campos:[
+   {id:'veiculo',label:'Periódico',tipo:'text',obrig:1,larg:'full'},
+   {id:'funcao',label:'Função',tipo:'select',opcoes:['Editor(a)-chefe','Editor(a) associado(a)','Editor(a) convidado(a)','Corpo ou conselho editorial','Edição temática'],obrig:1,larg:'half'},
+   {id:'issn',label:'ISSN ou link',tipo:'text',larg:'half'},
+   {id:'circulacao',label:'Circulação',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third'},
+   {id:'pais',label:'País',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'relevancia',label:'Relevância do periódico para a área',tipo:'text',larg:'full'}
+  ]},
+ {id:'comites', bloco:BLOCO_C, titulo:'Comitês, conselhos e representações profissionais', aba:'Comitês e conselhos',
+  desc:'Comitês de agências de fomento, conselhos profissionais, diretorias de sociedades científicas, comissões públicas ou regulatórias, comitês técnicos ou científicos, conselhos de saúde e comissões setoriais.',
+  hint:'Registre a sua atuação efetiva.',
+  resumo:['entidade','tipoCom','inicio'],
+  campos:[
+   {id:'entidade',label:'Entidade',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoCom',label:'Tipo',tipo:'select',opcoes:['Comitê de agência de fomento','Conselho profissional','Diretoria de sociedade científica','Comissão pública ou regulatória','Comitê técnico ou científico','Conselho de saúde ou comissão setorial','Outro'],obrig:1,larg:'half'},
+   {id:'funcaoCom',label:'Função',tipo:'text',obrig:1,larg:'half'},
+   {id:'abrangencia',label:'Abrangência',tipo:'select',opcoes:ABRANG,larg:'third'},
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'contribuicao',label:'Contribuição',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'premios', bloco:BLOCO_C, titulo:'Prêmios, distinções e reconhecimentos', aba:'Prêmios e distinções',
+  desc:'Prêmios científicos, de inovação, tecnológicos ou profissionais; trabalho orientado premiado; reconhecimento de serviço ou empresa; distinções nacionais e internacionais.',
+  hint:'Relacione ao produto ou atividade premiada. Indicação ou participação não é prêmio.',
+  resumo:['premio','concedente','ano'],
+  campos:[
+   {id:'premio',label:'Nome do prêmio ou distinção',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoPremio',label:'Tipo',tipo:'select',opcoes:['Prêmio científico','Prêmio de inovação','Prêmio tecnológico','Prêmio profissional','Trabalho orientado premiado','Reconhecimento de serviço ou empresa','Distinção'],larg:'half'},
+   {id:'concedente',label:'Instituição concedente',tipo:'text',obrig:1,larg:'half'},
+   {id:'objeto',label:'Objeto premiado (produto ou atividade)',tipo:'text',larg:'full'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'ambito',label:'Âmbito',tipo:'select',opcoes:['Regional','Nacional','Internacional'],larg:'third'},
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+
+ /* ---------------- D. Impacto e transformação profissional ---------------- */
+ {id:'divulgacao', bloco:BLOCO_D, titulo:'Divulgação, popularização da ciência e Ciência Aberta', aba:'Divulgação e Ciência Aberta',
+  desc:'Palestras públicas, vídeos, podcasts, entrevistas, feiras, museus e exposições, rádio e TV, conteúdo de divulgação, comunicação com o setor-alvo, repositórios e dados abertos, ciência cidadã.',
+  hint:'Ciência Aberta é uma alternativa, não uma obrigação. <b>Não exponha dados pessoais, clínicos ou resultados sob sigilo.</b>',
+  resumo:['titulo','formato','ano'],
+  campos:[
+   {id:'titulo',label:'Título ou assunto',tipo:'text',obrig:1,larg:'full'},
+   {id:'formato',label:'Formato',tipo:'select',opcoes:['Palestra pública','Vídeo','Podcast','Entrevista','Feira','Museu ou exposição','Rádio ou TV','Conteúdo de divulgação','Comunicação com o setor-alvo','Repositório ou dados abertos','Ciência cidadã','Outro'],obrig:1,larg:'half'},
+   {id:'canal',label:'Canal ou veículo',tipo:'text',larg:'half'},
+   {id:'publico',label:'Público',tipo:'text',larg:'half'},
+   {id:'alcance',label:'Alcance',tipo:'number',larg:'third'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'data',label:'Data',tipo:'date',larg:'third'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'licenca',label:'Licença (dados abertos)',tipo:'text',larg:'third'},
+   {id:'link',label:'Link',tipo:'text',larg:'full'},
+   {id:'resultado',label:'Resultado',tipo:'textarea',larg:'full'}
+  ]},
+ {id:'extensao', bloco:BLOCO_D, titulo:'Extensão, promoção da saúde, inclusão e sustentabilidade', aba:'Extensão e promoção da saúde',
+  desc:'Campanhas de prevenção, educação em saúde, ações comunitárias, promoção de acesso à saúde, educação básica, segurança alimentar, sustentabilidade, equidade, acessibilidade e diversidade, ações com comunidades rurais.',
+  hint:'Registre a sua contribuição e os resultados. Informe o público de forma agregada: <b>sem CPF nem prontuários</b>.',
+  resumo:['titulo','tipoExt','inicio'],
+  campos:[
+   {id:'titulo',label:'Ação',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoExt',label:'Tipo',tipo:'select',opcoes:['Campanha de prevenção','Educação em saúde','Ação comunitária','Promoção de acesso à saúde','Educação básica','Segurança alimentar','Sustentabilidade','Equidade, acessibilidade e diversidade','Ação com comunidades rurais','Outro'],obrig:1,larg:'half'},
+   {id:'idSigpex',label:'ID SIGPEX',tipo:'text',larg:'third'},
+   {id:'parceiro',label:'Parceiro ou setor',tipo:'text',larg:'half'},
+   {id:'publico',label:'Público (agregado)',tipo:'text',larg:'half'},
+   {id:'territorio',label:'Território',tipo:'text',larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'ods',label:'ODS (opcional)',tipo:'text',larg:'third'},
+   {id:'resultado',label:'Resultado',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'cursos', bloco:BLOCO_D, titulo:'Cursos, capacitações e educação permanente', aba:'Cursos e capacitações',
+  desc:'Formação continuada, educação permanente em saúde, capacitação de equipes e gestores, oficinas técnicas, treinamento de profissionais de laboratório, indústria ou setor agroalimentar, cursos para professores ou agentes comunitários.',
+  hint:'Distinga formação profissional externa (aqui), disciplina regular (Formação) e divulgação. Se já está no SIGPEX, informe o que ele não tem.',
+  resumo:['titulo','tipoCurso','ano'],
+  campos:[
+   {id:'titulo',label:'Título',tipo:'text',obrig:1,larg:'full'},
+   {id:'tipoCurso',label:'Tipo',tipo:'select',opcoes:['Formação continuada','Educação permanente em saúde','Capacitação de equipes e gestores','Oficina técnica','Treinamento de profissionais de laboratório','Treinamento para indústria ou setor agroalimentar','Curso para professores ou agentes comunitários','Outro'],obrig:1,larg:'half'},
+   {id:'instituicao',label:'Instituição',tipo:'text',larg:'half'},
+   {id:'publico',label:'Público',tipo:'text',larg:'half'},
+   {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
+   {id:'inicio',label:'Início',tipo:'date',larg:'third'},
+   {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'carga',label:'Carga horária (h)',tipo:'number',larg:'third'},
+   {id:'alcance',label:'Participantes',tipo:'number',larg:'third'},
+   {id:'aplicacao',label:'Aplicação prática',tipo:'textarea',larg:'full'},
+   {id:'resultado',label:'Avaliação ou resultado',tipo:'textarea',larg:'full'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
+  ]},
+ {id:'transferencia', bloco:BLOCO_D, titulo:'Inovação, transferência e implementação no setor profissional', aba:'Transferência e implementação',
+  desc:'Adoção de protocolo, processo ou tecnologia; implantação de teste ou diagnóstico; transferência de método ou software; licenciamento; startup ou spin-off; consultoria e assessoria; implantação de política pública; solução de gestão; tecnologia social ou agroalimentar.',
+  hint:'Separe o produto desenvolvido (card PTT), a transferência, o uso e o impacto. Interesse declarado não prova impacto. Não há limite de palavras nem número fixo de casos nesta área.',
+  resumo:['titulo','modalidade','dataTransf'],
+  campos:[
+   {id:'titulo',label:'Título da transferência ou implementação',tipo:'text',obrig:1,larg:'full'},
+   {id:'produto',label:'PTT ou ação de origem (título ou ID já cadastrado)',tipo:'text',larg:'full'},
+   {id:'modalidade',label:'Modalidade',tipo:'select',opcoes:['Adoção de protocolo, processo ou tecnologia','Implantação de teste ou diagnóstico','Transferência de método ou software','Licenciamento','Startup ou spin-off','Consultoria ou assessoria','Implantação de política pública','Solução de gestão','Tecnologia social ou agroalimentar','Outra'],obrig:1,larg:'half'},
+   {id:'estagio',label:'Estágio de aplicação',tipo:'select',opcoes:['Oferta (ainda não adotado)','Em implantação','Adotado ou em uso','Com impacto observado'],larg:'half'},
+   {id:'destinatario',label:'Destinatário externo',tipo:'text',obrig:1,larg:'half'},
+   {id:'setor',label:'Setor',tipo:'select',opcoes:SETORES,larg:'third'},
+   {id:'paisExt',label:'País (se destinatário estrangeiro)',tipo:'text',larg:'third'},
+   {id:'dataTransf',label:'Data da transferência',tipo:'date',larg:'third'},
+   {id:'discentes',label:'Com participação de discentes?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'problema',label:'Problema atendido',tipo:'textarea',larg:'full'},
+   {id:'resultado',label:'Resultados observados e beneficiários (agregados)',tipo:'textarea',larg:'full'},
+   {id:'comprovacao',label:'Comprovação de uso ou interesse declarado (link, declaração, contrato)',tipo:'text',obrig:1,larg:'full'}
+  ]},
+ {id:'impacto', bloco:BLOCO_D, titulo:'Potenciais casos de impacto na sociedade', aba:'Casos de impacto',
+  desc:'Casos com impacto econômico, social, político, ambiental, cultural, científico, tecnológico, em saúde e bem-estar, em ensino e aprendizagem ou em melhoria de processo ou serviço profissional.',
+  hint:'São <b>candidatos</b>: o programa escolhe até 3 casos. A origem pode estar em até dois quadriênios anteriores, mas o impacto deve ser demonstrado em 2025–2028. Diferencie expectativa, entrega, adoção e transformação efetiva. Não informe dados de pacientes ou beneficiários.',
+  resumo:['titulo','dimensao','anoOrigem'],
+  campos:[
+   {id:'titulo',label:'Título do caso',tipo:'text',obrig:1,larg:'full'},
+   {id:'acoes',label:'Conjunto de ações e produtos (títulos ou IDs e datas)',tipo:'textarea',obrig:1,larg:'full'},
+   {id:'autoria',label:'Autoria coletiva (docentes, discentes, egressos, técnicos e parceiros)',tipo:'text',obrig:1,larg:'full'},
+   {id:'linha',label:'Linha, missão e setor profissional atendido',tipo:'text',obrig:1,larg:'full'},
+   {id:'dimensao',label:'Dimensão do impacto',tipo:'multi',opcoes:['Econômico','Social','Político','Ambiental','Cultural','Científico','Tecnológico','Saúde e bem-estar','Ensino e aprendizagem','Melhoria de processo ou serviço profissional'],obrig:1,larg:'full'},
+   {id:'problema',label:'Problema, demanda e contexto (situação anterior)',tipo:'textarea',obrig:1,larg:'full'},
+   {id:'beneficiarios',label:'Beneficiários e atores externos (agregados)',tipo:'text',obrig:1,larg:'full'},
+   {id:'anoOrigem',label:'Ano de origem',tipo:'number',obrig:1,larg:'third'},
+   {id:'periodo',label:'Período do impacto',tipo:'text',obrig:1,larg:'third',ajuda:'dentro de 2025–2028'},
+   {id:'abrangencia',label:'Abrangência territorial',tipo:'select',opcoes:ABRANG,larg:'third'},
+   {id:'mudanca',label:'Mudança observada e contribuição do programa',tipo:'textarea',obrig:1,larg:'full'},
+   {id:'metrica',label:'Métrica e unidade (com fonte e período)',tipo:'text',larg:'full',ajuda:'não invente valores'},
+   {id:'evidencia',label:'Evidências e repercussões (link, declaração externa)',tipo:'text',obrig:1,larg:'full'},
+   {id:'justificativa',label:'Justificativa do destaque',tipo:'textarea',larg:'full'}
+  ]}
+];
+
+/* ATIVIDADES COLETIVAS — cada docente cadastra o que fez e indica o papel; a consolidação do programa
+   junta os registros repetidos (mesma categoria, ano, título e início). */
+const COLETIVAS = ['producaoBib','ptt','tccs','formacao','internacional','convenios','solidariedade','projetos','eventos','premios','divulgacao','extensao','cursos','transferencia','impacto'];
+const PAPEIS = {
+  producaoBib:['Primeiro(a) autor(a)','Autor(a) correspondente','Coautor(a)'],
+  ptt:['Autor(a) ou inventor(a) principal','Coautor(a) ou coinventor(a)'],
+  tccs:['Orientador(a)','Coorientador(a)'],
+  formacao:['Responsável','Orientador(a)','Coorientador(a)','Supervisor(a)','Participante'],
+  internacional:['Coordenador(a) ou responsável','Participante','Orientador(a) ou supervisor(a)'],
+  eventos:['Organização','Comissão científica','Conferência ou palestra','Apresentação de trabalho','Participação (ouvinte)'],
+  premios:['Premiado(a)','Orientador(a) do trabalho premiado','Membro da equipe premiada'],
+  cursos:['Coordenador(a)','Ministrante'],
+  transferencia:['Coordenador(a) ou responsável','Participante','Aplicação'],
+  impacto:['Coordenador(a) ou responsável','Participante']
+};
+const PAPEL_CURTO_AREA = {'Primeiro(a) autor(a)':'1º autor','Autor(a) correspondente':'correspondente','Coautor(a)':'coautor','Responsável':'resp.','Supervisor(a)':'superv.',
+  'Coordenador(a) ou responsável':'coord.','Orientador(a) ou supervisor(a)':'orient.','Organização':'org.','Comissão científica':'com. científica','Conferência ou palestra':'palestra',
+  'Apresentação de trabalho':'apresentação','Participação (ouvinte)':'ouvinte','Premiado(a)':'premiado','Orientador(a) do trabalho premiado':'orient.','Membro da equipe premiada':'equipe','Ministrante':'ministrante','Aplicação':'aplicação'};
+/* Categorias cujos itens podem continuar valendo no ano seguinte */
+const CONTINUAM = ['formacao','internacional','convenios','solidariedade','projetos','editorial','comites','extensao'];
+/* O que o docente NÃO cadastra */
+const FONTES = [
+  '<b>Disciplinas oferecidas pelo seu programa, orientações e bancas internas</b>: CAPG/secretaria',
+  '<b>Percentis dos artigos, estratos de PTT e indicadores</b>: calculados pelo programa'
+];
+const NAO_CADASTRAR = 'as disciplinas oferecidas pelo seu programa, orientações e bancas internas (CAPG), nem percentis, estratos e indicadores, que o programa calcula';
+
+/* INTERNACIONALIZAÇÃO NO PAINEL DO PROGRAMA — junta as atividades internacionais de todos os cards
+   nas 4 dimensões da aba "Internacionalização" (B 3.1.1). classificar() devolve o(s) tipo(s) da aba ou null. */
+const ehExterior = v => !!v && !/^(brasil|brazil|br)$/i.test(String(v).trim());
+const INTERNACIONALIZACAO = {
+  titulo: 'Internacionalização (ficha, item 3.1.1)',
+  dimensoes: INTERNACIONAL,
+  classificar(c, it){
+    const intl = v => v==='Internacional';
+    switch(c){
+      case 'internacional': return it.subtipo;
+      case 'producaoBib': return (it.coautoria||[]).includes('Pesquisador(es) de instituição estrangeira') || ehExterior(it.paisExt) ? 'Artigo em coautoria com grupo estrangeiro' : null;
+      case 'ptt': return it.coopIntl==='Sim' || ehExterior(it.paisExt) ? 'PTT desenvolvido em cooperação internacional' : null;
+      case 'transferencia': return ehExterior(it.paisExt) ? 'Transferência de conhecimento/tecnologia a instituição estrangeira' : null;
+      case 'convenios':
+        if(!(intl(it.ambito) || ehExterior(it.paisExt))) return null;
+        if(/Rede/.test(it.natureza||'')) return 'Participação em rede científica ou profissional internacional';
+        if(/empresa|Indústria|Laboratório|Serviço de saúde/i.test(it.natureza||'')) return 'Parceria tecnológica com empresa, laboratório ou serviço estrangeiro';
+        return 'Participação em convênio oficial com instituição estrangeira';
+      case 'projetos':
+        if(!(intl(it.ambito) || ehExterior(it.paisExt))) return null;
+        if(/^Edital/.test(it.tipoProj||'')) return 'Participação em edital internacional';
+        if(/financiamento|Patrocínio/i.test(it.tipoProj||'')) return 'Captação de recursos de agência internacional';
+        return 'Coordenação/participação em projeto de cooperação internacional';
+      case 'eventos':
+        if(!(intl(it.abrangencia) || ehExterior(it.pais))) return null;
+        if(/^organiza|comiss/i.test(it.papel||'')) return 'Comissão organizadora de congresso internacional';
+        if(/palestra|confer|apresenta/i.test(it.papel||'')) return 'Conferência/palestra ou apresentação em evento internacional';
+        return null;
+      case 'editorial': return intl(it.circulacao) || ehExterior(it.pais) ? 'Editor ou membro de corpo editorial de periódico internacional' : null;
+      case 'comites':
+        if(!(intl(it.abrangencia) || ehExterior(it.paisExt))) return null;
+        if(it.tipoCom==='Comitê de agência de fomento') return 'Participação em comitê internacional de agência de fomento';
+        if(it.tipoCom==='Diretoria de sociedade científica') return 'Atuação em diretoria de sociedade científica internacional';
+        return 'Outra interação internacional relevante ao perfil profissional';
+      case 'premios': return intl(it.ambito) || ehExterior(it.paisExt) ? 'Prêmio ou reconhecimento internacional' : null;
+    }
+    return null;
+  },
+  pais: it => [it.pais, it.paisExt].find(ehExterior) || ''
+};
+/* Valores em R$ que o painel do docente soma por ano (null = sem esse indicador) */
+const RECURSOS = {cat:'projetos', campo:'valor', rotulo:'Recursos em projetos'};
+
+/* EXEMPLO — docente fictício (anos-base 2025 e 2026) */
+const EXEMPLO_NOME = 'Docente Exemplo (simulação)', EXEMPLO_PROG = 'PPGEX – Programa Profissional Fictício';
+const EXEMPLO = {
+ producaoBib:[{titulo:'Avaliação fictícia de protocolo de cuidado na atenção básica', tipoProd:'Artigo científico', ano:2026, doi:'10.0000/exemplo.2026.010', veiculo:'Revista Fictícia de Saúde', linha:'Linha fictícia de cuidado', autores:'Docente Exemplo; Ana Teste da Silva', coautoria:['Discente(s)'], tcc:'Dissertação de Ana Teste da Silva', destaque:'Sim', justDestaque:'Resultado direto de dissertação aplicada no serviço.'}],
+ ptt:[{titulo:'Protocolo fictício de triagem nutricional', tipoPtt:'Protocolo ou POP', ano:2026, idProduto:'NIT-0000', linha:'Linha fictícia de cuidado', autores:'Docente Exemplo; Ana Teste da Silva; enfermeira do serviço', coautoria:['Discente(s)','Profissional(is) do setor-alvo'], setor:'Serviços de saúde/SUS', estagio:'Implantado ou adotado', registroPI:'Não se aplica', problema:'Falta de triagem padronizada nas unidades.', inovacao:'Instrumento curto validado para uso em 5 minutos.', destaque:'Sim', justDestaque:'Adotado por 4 unidades de saúde.'}],
+ tccs:[{titulo:'Dissertação fictícia sobre triagem nutricional', nivel:'Mestrado profissional', ano:2026, discente:'Ana Teste da Silva', linha:'Linha fictícia de cuidado', produto:'Protocolo fictício de triagem nutricional', problema:'Triagem nutricional inexistente na atenção básica.', inovacao:'Instrumento adaptado à realidade local.', justificativa:'Gerou produto adotado pelo serviço e artigo publicado.'}],
+ formacao:[{descricao:'Formação em serviço fictícia em vigilância nutricional', tipoForm:'Formação em serviço', instituicao:'Secretaria Municipal de Saúde (fictícia)', publico:'Equipes de saúde da família', inicio:'2026-03-01', fim:'2026-07-15', discentes:'Sim', resultado:'40 profissionais formados.'}],
+ internacional:[{titulo:'Visita técnica a serviço de saúde em Lisboa (fictício)', subtipo:'Atuação como visitante em instituição, serviço ou centro de pesquisa estrangeiro', instituicao:'Serviço fictício de saúde de Lisboa', pais:'Portugal', setor:'Serviços de saúde/SUS', inicio:'2026-04-06', fim:'2026-04-24', financiamento:'Agência fictícia', resultado:'Troca de protocolos e projeto conjunto em preparação.'}],
+ convenios:[{titulo:'Parceria fictícia com a Secretaria Municipal de Saúde', organizacao:'Secretaria Municipal de Saúde (fictícia)', natureza:'Serviço de saúde/SUS', situacao:'Acordo firmado', idAcordo:'23080.000000/2026-11', ambito:'Nacional', inicio:'2026-02-01', fim:'2028-01-31', problema:'Demanda por qualificação da triagem nutricional.', resultados:'Protocolo implantado em 4 unidades.'}],
+ solidariedade:[{instituicao:'Rede de saúde de município do interior (fictício)', modalidade:'Interiorização', territorio:'Oeste de SC (fictício)', publico:'Profissionais de saúde', inicio:'2026-05-01', fim:'2026-11-30', contribuicao:'Oficinas e apoio técnico à implantação do protocolo.'}],
+ projetos:[{titulo:'Triagem nutricional na atenção básica (fictício)', tipoProj:'Projeto demandado por setor profissional', idProjeto:'SIGPEX 000000', setorDemandante:'Secretaria Municipal de Saúde', agencia:'Agência Fictícia de Fomento', edital:'Chamada PPSUS (fictícia)', situacao:'Em andamento', ambito:'Nacional', inicio:'2026-03-01', fim:'2028-02-28', linha:'Linha fictícia de cuidado', discentes:'Sim', valor:120000, resultado:'Protocolo validado e implantado.'}],
+ eventos:[{evento:'Jornada Fictícia de Saúde Coletiva', tipoEv:'Jornada profissional', instituicao:'UFSC', ano:2026, inicio:'2026-09-15', abrangencia:'Regional', publicoEv:'Profissional', discentes:'Sim'}],
+ pareceres:[{entidade:'Agência Fictícia de Fomento', natureza:'Avaliação de projeto ou edital', papelPar:'Avaliador(a)', ano:2026, ambito:'Nacional', quantidade:4}],
+ editorial:[{veiculo:'Revista Fictícia de Saúde', funcao:'Editor(a) associado(a)', issn:'0000-0000', circulacao:'Nacional', pais:'Brasil', inicio:'2025-01-01'}],
+ comites:[{entidade:'Conselho Municipal de Saúde (fictício)', tipoCom:'Conselho de saúde ou comissão setorial', funcaoCom:'Conselheiro(a) representante da universidade', abrangencia:'Local', inicio:'2025-06-01', contribuicao:'Parecer sobre o plano municipal de alimentação.'}],
+ premios:[{premio:'Prêmio fictício de inovação no SUS', tipoPremio:'Prêmio de inovação', concedente:'Associação Fictícia de Saúde Pública', objeto:'Protocolo fictício de triagem nutricional', ano:2026, ambito:'Nacional'}],
+ divulgacao:[{titulo:'Vídeo fictício sobre alimentação na primeira infância', formato:'Vídeo', canal:'Canal do programa (fictício)', publico:'Famílias', alcance:8000, ano:2026, data:'2026-05-12', discentes:'Sim'}],
+ extensao:[{titulo:'Educação alimentar em escolas rurais (fictício)', tipoExt:'Segurança alimentar', idSigpex:'000001', parceiro:'Escolas rurais do município (fictício)', publico:'Cerca de 300 estudantes', territorio:'Zona rural (fictícia)', inicio:'2026-03-01', fim:'2026-11-30', discentes:'Sim', ods:'ODS 2, ODS 3', resultado:'Cardápios revisados em 6 escolas.'}],
+ cursos:[{titulo:'Capacitação fictícia de agentes comunitários em triagem nutricional', tipoCurso:'Curso para professores ou agentes comunitários', instituicao:'Secretaria Municipal de Saúde (fictícia)', publico:'Agentes comunitários de saúde', ano:2026, inicio:'2026-06-08', carga:16, alcance:45, aplicacao:'Uso imediato do protocolo nas visitas domiciliares.'}],
+ transferencia:[{titulo:'Implantação do protocolo de triagem na rede municipal (fictício)', produto:'Protocolo fictício de triagem nutricional', modalidade:'Adoção de protocolo, processo ou tecnologia', estagio:'Adotado ou em uso', destinatario:'Secretaria Municipal de Saúde (fictícia)', setor:'Serviços de saúde/SUS', dataTransf:'2026-08-01', discentes:'Sim', problema:'Ausência de triagem padronizada.', resultado:'4 unidades usando o protocolo; cerca de 1.200 triagens no semestre.', comprovacao:'Portaria municipal fictícia nº 00/2026'}],
+ impacto:[{titulo:'Triagem nutricional na rede de atenção básica (fictício)', acoes:'Dissertação (2025), protocolo (2026), formação em serviço (2026), implantação (2026)', autoria:'Docente Exemplo; Ana Teste da Silva; equipes da Secretaria Municipal', linha:'Linha fictícia de cuidado; setor: atenção básica do SUS', dimensao:['Saúde e bem-estar','Melhoria de processo ou serviço profissional'], problema:'Não havia triagem nutricional padronizada nas unidades.', beneficiarios:'Usuários de 4 unidades de saúde', anoOrigem:2025, periodo:'2026', abrangencia:'Local', mudanca:'Triagem passou a ser rotina e os encaminhamentos aumentaram.', metrica:'1.200 triagens no 2º semestre de 2026 (dados agregados da secretaria)', evidencia:'Portaria municipal fictícia nº 00/2026'}]
+};
+const CONTAGEM_EXEMPLO = {
+  2025:{producaoBib:2, ptt:1, tccs:1, formacao:2, internacional:0, convenios:1, solidariedade:0, projetos:1, eventos:2, pareceres:1, editorial:1, comites:1, premios:0, divulgacao:1, extensao:1, cursos:1, transferencia:0, impacto:0},
+  2026:{producaoBib:4, ptt:2, tccs:1, formacao:2, internacional:1, convenios:2, solidariedade:1, projetos:2, eventos:3, pareceres:1, editorial:1, comites:1, premios:1, divulgacao:2, extensao:2, cursos:1, transferencia:1, impacto:1}
+};
+const VARIA_EXEMPLO = {
+  producaoBib:{titulo:['Avaliação fictícia de protocolo de cuidado na atenção básica','Revisão fictícia sobre triagem nutricional','Nutritional screening in primary care: a pilot (fictício)','Capítulo fictício sobre educação alimentar'],
+    tipoProd:['Artigo científico','Artigo de revisão','Artigo científico','Capítulo de livro'], coautoria:[['Discente(s)'],['Egresso(s) (até 5 anos da defesa)'],['Discente(s)','Pesquisador(es) de instituição estrangeira'],[]], paisExt:['','','Espanha',''], destaque:['Sim','Não','Não','Não']},
+  ptt:{titulo:['Protocolo fictício de triagem nutricional','Aplicativo fictício de acompanhamento nutricional'], tipoPtt:['Protocolo ou POP','Software'], coopIntl:['Não','Sim'], paisExt:['','Espanha']},
+  formacao:{descricao:['Formação em serviço fictícia em vigilância nutricional','Orientação fictícia de projeto aplicado'], tipoForm:['Formação em serviço','Orientação de projeto aplicado']},
+  convenios:{titulo:['Parceria fictícia com a Secretaria Municipal de Saúde','Parceria fictícia com cooperativa de alimentos'], natureza:['Serviço de saúde/SUS','Cooperativa']},
+  projetos:{titulo:['Triagem nutricional na atenção básica (fictício)','Rede ibero-americana de nutrição comunitária (fictício)'], valor:[120000,60000], ambito:['Nacional','Internacional'], paisExt:['','Espanha'], tipoProj:['Projeto demandado por setor profissional','Edital aprovado']},
+  eventos:{evento:['Jornada Fictícia de Saúde Coletiva','Congreso Iberoamericano Ficticio de Nutrición','Workshop técnico fictício para a indústria'], abrangencia:['Regional','Internacional','Local'], pais:['','Espanha','']},
+  divulgacao:{titulo:['Vídeo fictício sobre alimentação na primeira infância','Dados abertos fictícios da triagem (agregados)'], formato:['Vídeo','Repositório ou dados abertos']},
+  extensao:{titulo:['Educação alimentar em escolas rurais (fictício)','Campanha fictícia de prevenção da anemia'], tipoExt:['Segurança alimentar','Campanha de prevenção']}
+};
+function AJUSTE_EXEMPLO(c, it, ano, i){ if(c.id==='projetos' && ano===2025) it.valor = 70000; }
+
+/* Paleta da área (CONFIG.cores): troca as variáveis de cor da página */
+if(CONFIG.cores) Object.entries(CONFIG.cores).forEach(([k,v])=>document.documentElement.style.setProperty('--'+k, v));
+</script>
+<style>
+:root{
+  --marca:#0E82AD; --pri:#0B6E94; --pri-2:#E7F2F8; --borda-azul:#9CC3D5;
+  --broto:#EEA74B; --salvia:#77937F;
+  --bg:#F4F8FA; --card:#fff; --ink:#1F2A33; --mute:#595959; --line:#D9E6EC;
+  --ok:#2F6B4D; --ok-2:#E6F0EA; --warn:#8A5A12; --warn-2:#FDF1DF;
+  --err:#B42318; --radius:10px;
+  --destaque:var(--marca); /* card aberto e linha dos blocos */
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Source Sans 3',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45}
+header.top{background:#fff;padding:16px 24px 0;border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:14px}
+header.top .marca{display:flex;align-items:center;gap:16px}
+header.top img.ufsc{height:64px;width:auto}
+header.top h1{margin:0;font-size:1.75rem;line-height:1.15;font-weight:700;color:var(--marca)}
+header.top h1 .compl{font-weight:600;font-size:.72em;color:var(--pri);margin-left:.25em;white-space:nowrap}
+header.top .subtitulo{margin:3px 0 0;font-size:1.02rem;font-weight:600;color:var(--ink)}
+header.top #progName{margin:3px 0 0;color:var(--mute);font-size:.86rem}
+header.top .modo{font-size:.88rem;font-weight:600}
+header.top a{color:var(--pri)}
+.faixa{height:5px;background:linear-gradient(90deg,var(--marca) 0%,var(--marca) 55%,var(--salvia) 78%,var(--broto) 100%)}
+@media (max-width:720px){
+  header.top{padding:12px 16px 0} header.top .wrap{padding-bottom:10px;gap:8px}
+  header.top img.ufsc{height:44px} header.top .marca{gap:10px}
+  header.top h1{font-size:1.3rem} header.top .subtitulo{font-size:.9rem} header.top #progName{font-size:.8rem}
+  main{padding:14px 12px 40px} .card{padding:16px}
+  .stick{position:static!important;padding:12px 16px!important}
+  .stick label{text-align:center}
+  .stick .wrap{flex-direction:column;align-items:stretch}
+  .stick .spacer{display:none}
+  #btnEnviar{order:-2;padding:12px} #statusEnvio{order:-1;text-align:center}
+}
+.wrap{max-width:1080px;margin:0 auto}
+main{padding:20px 24px 80px}
+.card{background:var(--card);border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+h2{font-size:1.15rem;margin:0 0 4px;color:var(--marca)}
+h3{font-size:1.02rem;margin:0}
+.sub{color:var(--mute);font-size:.92rem;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px 14px}
+.f-full{grid-column:span 6}.f-half{grid-column:span 3}.f-third{grid-column:span 2}
+@media (max-width:720px){.f-half,.f-third{grid-column:span 6}}
+label{display:block;font-weight:600;font-size:.88rem;margin-bottom:4px}
+label .req{color:var(--err)}
+.help{font-weight:400;color:var(--mute);font-size:.8rem;display:block}
+input,select,textarea{width:100%;font:inherit;font-size:.95rem;padding:8px 10px;border:1px solid #C5D3DA;border-radius:7px;background:#fff;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-offset:-1px;border-color:var(--pri)}
+.invalid{border-color:var(--err)!important;background:#fff6f5}
+button{font:inherit;font-weight:600;font-size:.92rem;border-radius:7px;padding:8px 14px;cursor:pointer;border:1px solid var(--pri);background:var(--pri);color:#fff}
+button.sec{background:#fff;color:var(--pri)}
+button.ghost{background:transparent;border-color:transparent;color:var(--pri);padding:6px 8px}
+button.danger{background:#fff;color:var(--err);border-color:#e7b4ae}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:10px}
+.bloco-tit{grid-column:1/-1;margin:12px 0 0;font-size:.82rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--pri);border-bottom:2px solid var(--destaque);padding-bottom:4px}
+.bloco-tit:first-child{margin-top:0}
+.multi{display:flex;flex-wrap:wrap;gap:6px}
+.multi label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:.88rem;border:1px solid #C5D3DA;border-radius:99px;padding:4px 10px;cursor:pointer;background:#fff}
+.multi input{width:auto;margin:0}
+.multi label:has(input:checked){border-color:var(--pri);background:var(--pri-2);color:var(--pri);font-weight:600}
+.multi.invalid{outline:1px solid var(--err);border-radius:8px}
+.cat{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:#fff;cursor:pointer;text-align:left;color:var(--ink);font-weight:400;display:flex;flex-direction:column;gap:6px;min-height:92px}
+.cat:hover{border-color:var(--borda-azul);background:#FAFCFD}
+.cat.ativa{border-color:var(--destaque);box-shadow:0 0 0 2px var(--destaque) inset;background:var(--pri-2)}
+.cat .t{font-weight:700;font-size:.95rem}
+.badge{display:inline-block;font-size:.76rem;font-weight:700;padding:2px 8px;border-radius:99px}
+.b-pend{background:var(--warn-2);color:var(--warn)}
+.b-ok{background:var(--ok-2);color:var(--ok)}
+.b-nada{background:#eef0f3;color:var(--mute)}
+.item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:flex-start}
+.item .txt{flex:1;min-width:0}
+.item .tt{font-weight:600}
+.item .meta{color:var(--mute);font-size:.86rem;overflow-wrap:anywhere}
+.nada{display:flex;gap:8px;align-items:center;font-size:.92rem;margin:6px 0 14px;color:var(--mute)}
+.nada input{width:auto}
+.formbox{background:#FAFCFD;border:1px dashed var(--borda-azul);border-radius:var(--radius);padding:16px;margin-top:10px}
+.msg{padding:10px 14px;border-radius:8px;margin:10px 0;font-size:.93rem}
+.msg.ok{background:var(--ok-2);color:var(--ok)}
+.msg.err{background:#fdecea;color:var(--err)}
+.msg.info{background:var(--pri-2);color:var(--pri)}
+.aviso{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:720px){.aviso{grid-template-columns:1fr}}
+.aviso .bloco{border-radius:8px;padding:14px 16px}
+.aviso .proposito{background:var(--pri-2);border-left:4px solid var(--marca)}
+.aviso .fora{background:var(--warn-2);border-left:4px solid var(--broto)}
+.aviso h3{margin:0 0 6px;font-size:1rem}
+.aviso .proposito h3{color:var(--pri)} .aviso .fora h3{color:var(--warn)}
+.aviso ul{margin:0 0 8px;padding-left:18px;font-size:.92rem} .aviso ul li{margin:2px 0}
+.aviso a{color:var(--pri);font-weight:600}
+.aviso p{margin:0 0 6px;font-size:.92rem} .aviso p:last-child{margin-bottom:0}
+.ajuda a{color:var(--pri);font-weight:600} .ajuda h3{margin:22px 0 6px;color:var(--pri)} .ajuda p,.ajuda li{font-size:.95rem} .ajuda ol{padding-left:22px}
+.ajuda table{margin:8px 0 10px} .ajuda td,.ajuda th{font-size:.9rem}
+.seg{display:inline-flex;border:1px solid var(--pri);border-radius:8px;overflow:hidden}
+.seg label{margin:0;cursor:pointer;font-weight:600}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:block;padding:8px 22px;color:var(--pri);background:#fff;font-size:.95rem}
+.seg label+label span{border-left:1px solid var(--pri)}
+.seg input:checked+span{background:var(--pri);color:#fff}
+.seg input:focus-visible+span{outline:2px solid var(--broto);outline-offset:-2px}
+.seg.invalid{border-color:var(--err)}
+.pessoas .p-lin{display:grid;grid-template-columns:3fr 2fr auto;gap:8px;margin-bottom:8px;align-items:center}
+.pessoas .p-lin button{padding:8px 12px}
+@media (max-width:720px){.pessoas .p-lin{grid-template-columns:1fr auto;padding-bottom:10px;border-bottom:1px dashed var(--line)}.pessoas .p-lin input[data-orcid]{grid-column:1}.pessoas .p-lin button{grid-row:1/3;grid-column:2}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,45%),1fr));gap:10px;margin:8px 0 18px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff}
+.kpi-r{font-size:.82rem;color:var(--mute);font-weight:600}
+.kpi-v{font-size:1.9rem;font-weight:700;color:var(--ink);line-height:1.15;margin:2px 0}
+.kpi-d{font-size:.8rem;color:var(--mute)}
+.kpi-v small{font-size:1rem;color:var(--mute);font-weight:600}
+.evo-anos span.sel{font-weight:700;color:var(--ink)}
+.evo-grande .evo-box{border:none;padding:4px 0 0} .evo-grande .evo-box h4{display:none}
+.evo-val{white-space:nowrap}
+.dash-row.d4{grid-template-columns:210px 1fr 34px 96px}
+.dash-delta{font-size:.8rem;color:var(--mute);white-space:nowrap}
+@media (max-width:600px){.dash-row.d4{grid-template-columns:110px 1fr 28px 70px}}
+.mp-sec{margin:22px 0 8px;font-size:1rem;color:var(--ink)}
+.mp-tab td,.mp-tab th{text-align:center} .mp-tab td:first-child,.mp-tab th:first-child{text-align:left}
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.dash-grid{grid-template-columns:1fr}}
+.dash-box{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff}
+.dash-box h3{margin:0 0 8px;font-size:.98rem;color:var(--ink)}
+.dash-bars{display:flex;flex-direction:column;gap:5px}
+.dash-row{display:grid;grid-template-columns:200px 1fr 34px;align-items:center;gap:8px;font-size:.84rem}
+@media (max-width:600px){.dash-row{grid-template-columns:120px 1fr 30px}}
+.dash-lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.dash-track{display:flex;height:14px;align-items:stretch}
+.dash-seg{display:block;min-width:3px;height:100%;border-radius:0 4px 4px 0;background:var(--pri)}
+.dash-tot{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.evo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.evo-box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff}
+.evo-box h4{margin:0 0 8px;font-size:.88rem;color:var(--ink);min-height:2.4em}
+.evo-plot{display:flex;gap:6px;align-items:flex-end;border-bottom:1px solid #C5D3DA}
+.evo-col{flex:1;display:flex;flex-direction:column;align-items:center}
+.evo-val{font-size:.8rem;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;margin-bottom:2px}
+.evo-nd{color:#9aa5b1;font-weight:400}
+.evo-bar{width:70%;max-width:34px;display:flex;flex-direction:column;justify-content:flex-end}
+.evo-seg{display:block;width:100%;min-height:2px;border-radius:4px 4px 0 0;background:var(--pri)}
+.evo-anos{display:flex;gap:6px;margin-top:4px}
+.evo-anos span{flex:1;text-align:center;font-size:.75rem;color:var(--mute)}
+.rel{padding:28px 34px}
+.rel-capa{border-bottom:3px solid var(--marca);padding-bottom:14px;margin-bottom:8px}
+.rel-capa h1{color:var(--marca);font-size:1.5rem;margin:12px 0 4px}
+.rel-capa p{margin:2px 0}
+.rel-h2{color:var(--marca);font-size:1.2rem;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.rel-h3{font-size:1rem;margin:18px 0 6px;color:var(--ink)}
+.rel-tab{border-collapse:collapse;width:100%;font-size:.82rem;margin-bottom:6px}
+.rel-tab th{background:var(--pri-2);color:var(--pri);text-align:left;padding:5px 7px;position:static}
+.rel-tab td{border-bottom:1px solid var(--line);padding:4px 7px;vertical-align:top}
+.rel-tab tr{break-inside:avoid}
+.rel-dash .dash-box,.rel-dash .kpi,.rel-dash .evo-box{break-inside:avoid}
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  body{background:#fff;font-size:12px}
+  header.top,.faixa,.noprint,.stick,#viewAdmin,.dash-tip{display:none!important}
+  main{padding:0}
+  .card.rel{border:none;box-shadow:none;padding:0}
+  .rel-quebra{break-before:page}
+  .rel-h2,.rel-h3{break-after:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .dash-grid{grid-template-columns:1fr 1fr}
+  .rel .kpis{grid-template-columns:repeat(4,1fr)}
+  .rel .kpi-v{font-size:1.5rem}
+  .rel .dash-row{grid-template-columns:150px 1fr 28px}
+  .rel .evo-grid{grid-template-columns:repeat(4,1fr)}
+}
+.intl-tab td.n{width:70px} .intl-tab td.n span{cursor:default;font-weight:700}
+.intl-zero td{color:#9aa5b1}
+.dash-tip{position:fixed;display:none;z-index:50;background:#1F2A33;color:#fff;font-size:.8rem;line-height:1.4;padding:7px 10px;border-radius:6px;pointer-events:none;max-width:380px;white-space:pre-line}
+.hint{background:var(--warn-2);border-left:4px solid var(--broto);color:var(--warn);padding:10px 14px;border-radius:8px;font-size:.9rem;margin-bottom:12px}
+.stick{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 24px;z-index:5}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--pri-2);color:var(--pri);font-weight:700;position:sticky;top:0}
+td.n{text-align:center}
+.tblwrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}
+.hidden{display:none!important}
+dialog{border:none;border-radius:12px;padding:22px;max-width:520px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(20,30,45,.45)}
+code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:.88em}
+@media (max-width:600px){.evo-grid{grid-template-columns:1fr 1fr;gap:8px} .evo-box{padding:10px} .evo-box h4{font-size:.8rem} .evo-val{font-size:.7rem} .evo-anos span{font-size:.68rem}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="marca">
+    <img class="ufsc" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABuCAYAAACwYZRwAAA++UlEQVR42u39d5xV1fX/jz/3Oef26ZWhFwEBBSxY0Aj2LjawxWisSXynq4lGg5hiTCyxxCgaaxQFG6DYBVQEFEWRXgZmmMr02+8pe33/uHeGAbHm834nv9/7fR6P8xi455x9zl577bVeq+y14T/8EBELIJFInJpKpe7I/Wbwf8eXEk2JiCEiPoDOpqahruM0eZ6Xampqquy+5/8otedjF8J07dgxwnWdTZI7UqnUj3tz5v8du3EeQENDQ3k6nR6VSiSudD1vh4hI5rM1GRER27Zf/b9p/MXTVm3dujXoOM7HnuN43VzXct6FXudNf9AiIk463djS0pL/nzKN/5NG0QCMysrKKZZl7WdYFmjttX73UonNesLIzWxRhlERDAYH5oj3fwTsPm666SallPIM0zwcEHdbjZd6Yb6ZfPJxZZlh3LXrFOCZPp/h9/svVUrJfwIB/xOmrpGDKX+xbfspO5X6VFxXdhw/xasr6yfbwxVSgyVtF14qYttaRMR13Wg8Hq/6T5jGxn/I1CUYDBb5fL7zfMHgWEwT0hnDba1HBQIYecU4GzbSdskPslxomvmWUlNzz5v/zo//j4EC2nVdw+93Mys/EV1b67NXryU0+TiUL4COxUktW0jIAy8Ww8zPF8OyJgF3A/K/nQM1gPa8wYAVvfF3RvPpU/ANH0pg8iSs0Xtj9uuDf/AIxEmSen4egFJal3ZLgf+1BMzJL1n33nv5Zig0jmQS5+NVyt9vBAT8RP90K5l3lqACAQKHHkZm1Ue9ObZrT8D7fxsHGkop6T9s5AQTqpzt27UkokbojBNwq6uRTBKzqhx3y2bMsgLCh03CP2F/AfBElv4nQBnr3819q1evzguUFv4GEN/AYaL2OZjU02+iWzsxKCGz4AOEONooJnTpVfhHj8pqjkCgj1JKRET+tyoRUynlplKpG3w+31HxhOctXnSvGThnFQXNzSAeKIUnICI4FR/QFowy9JOh5ujRB4hpmpd3dXXdp5TaKCKGUkr/2w33b8lF6tt8fHenRdz3tDYPWfnuiQwoetWMFID2f/4DlQdeAhJJP636J96+E/5iZjLxJ4LB/O+JiKmU8v5/SgaKiFJKSZYIWTCcs2ethQsXWiLypSfgExFTa7fGMDA9p05C+eBmfHhdBl6XwusycLsUbpeBkzDA8hOO2NiZRgVgWf6JCxcutAD1Ve/r9U1qd7fZ/zgHdnNPbW1tqLKyclggEFj9bbmgoaFhUGVl+bKWltbKJYtvYGTVP1RhAXhe9uMkB1QMH1TXmEjekxw44WQvHA57qVTqqry8vIf+FQbI/ftbc7D69lNPDMdz5pjKPCGZTJ6an5//9vbt2/sXFxcfadu2tr2vblspbWit0j5LHV1cXHxZtLNNbV31XeU4OxhcsY26tpFUlWykMz6IjN2BlX8Re+83XUyFisUTb8USyQd9hhEQw/gKEeIR9PnEsiwjFou9VlVVtQOgvr4+nJ+fP6igoGDdtyWi9S1GTde11Q1I2el7Qv7gFIBwOPxyKpU6pampSUcikccjkci3mg5FRaWYvjEYTgddXSZByyIRU5iGiXagouJQLCM7MAX5kaML8iNHf9N3OI5zjIi83dXVVVSYX/iiK95BiXTiAqXU89+GiNY3NPqlvr19YEVB/lLLtPo+vOYlrypSok8cPDGIYRyZSqWeB7xZz83Xa7Y0G4bPh9Yav8/AdjWWkRU3WgRDKUxT4XmCUspQSpSIRfuORoaWb0OTh2IjQgSl6klnFE3vvktpeQtauyhloLX+is4KShm46SQXTz1eDxs6xHAcx1VKiWu7j4rBERamNs3Qc5lM5mKl1GPflIjW1/EQd8sKpZR4tnubYZp9r15yn/3Qmrn+7+19AicOniha3CpbB8KA+dDLn6i3V4WNQP8CXE/jtSRQZREklskKjYAFaReSNuQFdukw5lGgT8lZeEb2N1FgCKgoeG29JY/5VQTECkDzNg4dX62GDR1idCWTsS1N28eaPvO0mWvnuhs76ozbDrtKm6b5cDQarVZKvftNYJH15TKqR8j6Ab1lR91ehs88Y9bmt/TtHz7i61c0gEc2vGb8+fCrVDgQPjUYtl4HKC7KV1ZpAUWFeTxzzSRautLc8uxnrKpuQ0yD/JCP35y1L1uaYqyp62Tp6maMoIUWQUSjyHwBOSIolfdNhA6GFUDrGH5/Fhs5rmv3i5QeC8jcLe+xYOPrRqE/4t044WLTH/DfMXv27EOyXe6xcqSbDl+bgN0aqqGhofy9997rUkrZAG2dneMB645PZrtFeeVWyrM5d6+jxFKm8jxnVUF+fimA62kRRH3/yCFM2qcSgLteWovreZhKOGzvKn42ZRSWaTD2J3NxPRfDVegeo0J9md/hmxEQD+26dBsshlJGyBfIA1i2Yz2+SBl/+vhJ4/yRx8qwgn77TTzyyL2ALTkGcr8tBypAysrK7j3jzDPGJlPJ123tbghYvpNsz6Eh0WooYFBeBQ8cea0yAEdkTHlx4XcATMM0tGUwZ1E1+w4uoaYlQUSBZRlYPhPL0XywsQXXEw4eWsKmuk48Q2HIrq4VT/+/t9KcZDKRclMrfQGfGlMyWL1b9xHhYAGgFOClXbejm3DNzc17JZPJ1iFDhnT2hj1fSsBuTbt69eo8wzCOME2zj2Vae4dy16N2gpDpNzJOGo0QtxMqZAXwWVYfV3dPfRBPs6U5zu9mr2JjUxQdtyHPj+cJc9+pJmPA6u1d1G1tB58J3dyndfbfSkFeAGUYO699S5ymevm9+vTve+aa+uqnDh0xvvHeST+rOuipi/S0vY5iWEFflc5kPjVxx3TGoz8I+4OHmqY5qaur60RgcU4ge1+HAw3AK+1bMck0zT7/WDPf3RStJ+mmOX/4scYhfcYYTxx9PdNevZGHJl9Lgb8Hsohl7Jx/CvDnB1hf3wWGwsgPoLVgGODl+Xl1WS1YBqPHVLL/4BIyrkYpyM/LxzQNbNfj2fc2Ek9kwDC+pdtP8KSHrQ0FlBWV/LmsqORqIDy2ZBj/OPa3xoEVIxERgr7A6MF9+r/du4VAIFD8TaewFhH1wboPlvUpLq8uiOQPufX1mTKoZIjxt0+f5bFjf8t3Rx7H7w65ggMrR7Ej1clDq1/EZ/qVqSyu2Pc4/KaFuB6ZeAZMA8systPR1eTlBTj5kEE0d6VZurYZzxOe+OURPS9/8L67qd1aA0oRcYfi+ItQeFka5GAQIiAalLGTW7UG09xpwhgmiIdhGDgm+E0f7W6MrW0NuryguCJiBCkNFLBf+XDa0lGUUiR0JvLa5velOtboTeq7n55QOcrnaB3MmZ7ytQiYcxEZwyqGVQKrjxx04FDTF9Z1iVb2LhnExW/fggKOH3gQ7zR8yrkLrsdDSHs248pH8fP9zqYrnWHwoEqGVOUxoCTMP9+pzo2/cPjoCp68ZhKfbGlj4jUvs2F1Iz+duZy/XDIB19McdPiRjMmkMRyX7/UfjukPZolimUgqnf1G00AFAojjZInquqhgEJ1IYOTlIZ6HpFLg82GGQmzZsI6QsjGVwZmvXG/E3ZQEUOq6gy7h7GGTqI420JLq5DvPXsm2WJOqCBdbxw84WAC64u2fFeXnu19kM+9OQNWtrQoKCuYBQ0pUWH983mPmP9ct4PZVz1LoD/PStiUMLejLWa/+logvSNJziLZu4tj9v4fCwPZctAFv//4E6lsTfLiplfUNUUyfRUNzjLnLavh0WwfFYR9VQ0r5/jHD8VsGfstg3Nh9YfmHoAz0J+8j8QTm0UdCZwd642bwNMbeI8DIx3t/GWZVH/A8JJlEXBfl96HKynE/W405YjjKNBFxqff5KDQjfHfk8fxx6d9VWdEAfrnkXhTC0IK+3PTBP0jYSarCJYwoGcKYsqHK9dxMcaT4+5lMJlldXX070LW7MrH2pEAysdgYf17egIznGAHTJ2NLh/Hnw3/M1vgOQNgSbeCn791F0DBpiO/goKqx3HTgRZw+7EgAwj6LseWFfFLdTlssTWXYzwaVnQMrN7fxXw8sp25HHMtQ/P7iA0lmXF5bUYcZ8DGeTowX5iMlJahwCBUO49/eiI7F0Q5YgwZhFpcj0SjJbXVYhg//uH1JPj0H37jxeNW1yOrN+A/cD92VxFj2AZ1lxZhHHIoA1+5/Pm/UfciH21eAFeCpjW9y9rAjaEy0ogyDsBXglkOvRAlYpuXLz8//peu6W4YOHTpjT5pY7Z5KppRy22NdPy3OK/jrr5fe727prLPa0l2cOOgQrtn/AgDuXDmLiX3H8eTG11lWt5L3z3kYy9hpFJxz9d3MXhFg2IhSCsN+Pl7ViFEcyikRhXZ74TnHA0eDqcDyUf2HwxhSYkBXDEqKYf0G2HefrJzbtBlG7AWlFRCPwspPID8f7AyEwxCNwdDB0BXNPhtLgGnQUFNLbSDMIQcf3PPa5U2r8UQYXFDFKzVLOWXwYSBCZaS0557OTNwtCuRh2/bf/X7/T7udwF82hT2Adc1bZ03MG3f1fn1G9r/1vftk7777qmuX3Mv7Tat56ribKAzkcXDlaA6uHM2b21fwuw/+Qb4/jyEF/Thrr0nYnocK+qhuSSA63kO8bgVgaGH04GKStoffMnA8zdbGGMqAR9clGdi3EM8tQLV4oPaCVcncs31gZRwkliWoOQg6czyQBNw8WGODlQd1KQQD0++naRscPsQGYMG2pTQl26gMl7B3yWD6RsoIGj4AKiOlPLJuAW9v/4D6ZDuXjz5NnTfiGDOWjC0qC5TtMXxg7UmBKKV2iMjHh/cf118F8vT6lo3m/n3H8uLmhfwyUsZx/Q8k7dlcteg2ntn4BiWhYrbHmpl9wh964IOIYJkKT7GTeDmQqF2Np4Vlt55MZyLDIb9agNaCMhU3P7IcPN0bz+cw7h5Npt014E4HolLZ61YAWmt55dZJWY+PP4+T5/08q6U9l5nH3sCwgr642uUPKx7nhnf/ihEswK9MmXX8DBNIeJ4Xb29vHwus3x0LGntKs2hsbKxIplK+Kl+J/vi8x9TvDruKj1s2MaCwH4vrVlIWKuSeVc/x8Jp5DC4awPbOWgK+IEf1P6DbXEKRA8QiKHTuFNCaQNDgnImDKM33UVUc5JxDB2AqQSFYeX6swmDuDGT/FgT2fPbcF9x5X+9nCgP4CwNY+f4eT9DEvvty7t4nokRTnlfBz969m+VNa1hQs5Q/rHicovw+6FQXV4w5TVWGinE81yorLlsQDofvAT6nja3PoxjlpdPpWwKBwImAO758uDW+fDhLm9fSkurk0MrR/Oy9ewgYPkrDpWzoquPnB1zIMQMPoihrYmJaQcQIIoYf2Q0+CaB9Bnc8t4G4a9HUmeKld+sgGEF7glb/L0PlglIBBH8v81Bz28QfURtt4LP2rQzIK2dbtIGUm2ZSv/HUx3dw1tAjuPmgS3G1h8+0rJzsezfnSLZ6G+XWbhrYq6+vL/NZvtPTbgZDGabfzMqHl0/5M1E7QVu6i7ZlnRwz4CB+s2wmvxxzKn869Ae7zCjDiWJ01WPpAHiyR5dA1NX8/elqPC2kMy6mZfw3JLkIpuXHjdWDHJDDadAvr5wlZz9ATayRQn8+7ZkoGzu3c/MhVyAIqpdu9bSHaZi4rrsSYNGiRV8oAxUgadJhwzRK1rbVcP17f6dffgUZ1+aPE3/IwLwKPmhey9X7X8D4suFcNOoktkbrWdW6hYyXYURRPwoChUwZ9xE3nTYHwzQQ0Ts5T7J4WrHTeEBlf/tXo7s6Z7GZalcRaQZh40bwW1MAyGibrkySylARg/KrAEh5GdpTnUjumZdrlrA92kRzukt+Pv4cs9Af0SkvtRZg8uTJeo8E7I5zKKVqM8nMxfsUDf3Hx+1b1LLmNSrfF2bckxfw9pl/w1IGljJIuxl+9f59zNn0FnmBPIr8ebw+5XZEoLhIsfc+KididbZnRs796ZJ1kPaAqH+BctLLTWDm3uHuJi9CBko0jW72XtMwuXrJ31i5Yx2W4eO7e5/AT8aeheS47bSXf8UrW98Dz+bUEcdKoT+i0nbm47KCsnXddNqjEunOFGhtbe3nGvoEv7I4rM8+RldHDTaQH8jnorduoS7RQkW4hLNfm859q54jP1jApsbVjCwZRFGgEEeD54JOCjoJblKhbdi4I8zsDRUkEia4Ao7gJQUnofCSCp3ka59uUuEkFGQk1xasaYrwxNo+xOMmOgVeEtzc/TkLEMjaxGcPm8Talo3UJlq49t2/8vsVj9EnXMKMDx/hla1L6FtQBVaIq8ef1+0cyNi2/WA8Hv9+dxRvT1PYVEq50Wj0tHAgeC7gzZx8DeftdTTXLP07nakuXO3x2rZlmMpkRfNaBhb2oy7RysEDJ3DpqJMRNAoDpXba/SrHYYVBlwVbyvjLlkEcXd7OSZVtHFHWiWkIeKC1wlDyVQ767EcbWY5rT/pYUF/K0rZCVnbl84MhdfgsyfoSVE5kGDkzPHe4nsupQw7n1OHHMH/Da1ihQu5Y+Qxd6RjrO7dTGCqiK9XJNQdcwOF9xxqeaMKB4GHAYYlE4skvw4ECEAlF9k9p2+tMRSVkBZk2/GiKg/lMe+lXnDJ4Im/Vf0zMTbNf+XBeXTOf+ec+kkXxPaOwE4qRk3ciUBmweXT/tcxYP4Q/bhzEndX9OaWynQsHNHFUWQcFfhft7trZ3SGfMrJtboyHmVNfwTP1FXzWlc+hJZ3cvu8mDq3oAvurQqlgKoN5J/+J+wcdwrZoIwdW7E1NrJkbDrqE9nQXpcECykPFvXWecl13zRtvvPFut7m7CwG7NfCKFSvChmUcE3dS5tmv3KANw6Q91cH5I49n26UvUeiPcM+nc7ho1Em0Z6LU7n8BFeFSljSuwmeYDC6ooDxYjrubJ1nRk+rC9NFbObq8g1+vGcbLTaUs68hnSDjN9JHbOLaqHddWWLKra1pQKEtwUVz92V681VLM1mSQoBKuGV7Dr0bUUBpw8DIKsxcXq54UMOg2YR3PZWnzWipDxZw7/GiKAvkAPLb2JQxg7+JBNCTamLXxDRriOygI5uvLR59m2a790tSpU3UvSb6TgDkLxFy0aJHdFe+6ozyv8G6UwUeNqxheOpQb3v87jfEWbjzoEnxKEbaCFPgj3P3pczy1fgFBX5iSYD6vn3Y7KDANY48jL4A4isPLO3nkgHXctHYIsxoqaEgG+GFqJLc6mzlrcAvayBoKPYaICIm4yc8+Hc4/6ypJOyb9QhluGrWVSwY3YijBc3cl3u7v7oYmASvA4+tf5eG18/CZfg7rsw/PnvhHAHyGxcvbljJ1wa9JaQ/sBHNOu8ME6Eh2zIuEIiLdsGIPlogceeSR7ltblj8DxI/oP85IxXbIqtYtTOg7jr+tfJqZa+ZRHirGMkymLLiOez59hsJQETUtGxhU0JeyUEnWL2Aae9StWdkkuLZieF6SO8dsYmpVC748ocX1ceWqkbyzpRjjI4P4a35S8/ykXvaTWWrx00+G88j2PpgBobJvhj9N2MxlQxtQnqA9vpB4e/B38ovx54DhI98f4Z3tK/jR4tvxW34+bd3MpQtvJewPUxSIsFfF3vr0vSYp7el1/Uv7L21qahq6uwNmFxgzffp045TRk+8FfNeOP1/GFg9VT258k5e3vsOQsqGs76gh6aZ5cdt7LGlYRb+8SrbHWzhqyOFctc/p3ZPtK4MUlk/QrqKi0uaZgtXcO28gv40PoiNiccHiMcx5YDN7NdjEfAalKZffn1zFP47vg+UX9tuU4q92NQeUdqArFUaeoJI5C/VrIHHHddi7eBA3TbiYG5f8DcsfYVH9SqpCRSxyPqYj3YWtPSzt8tCR12FhkHLTsUwmc4vneVGl1J96B99V7zDmli1bKgcOHFhrWZa/Ww10ZuKMePxsKvP7MCy/D82pDk4bPJF3Gz/j9S2LeP3smRzVf/+crHIRsXht7vmcsP8slLJ2BWYKJKVAgyoQEgsCxB8NEliveH2vAm46qh/r+oc4vCbGk49WU+y6zN+3iIvPGYIvJZz5Xie/eaORsoRDMt8guLeL8kHRzXF8h3jQtKtaFAEVMli/TtNmvMFhhx+zMwQArO+sYX3bNvYtH85r25YyqmQwnghJJ8mhfcdRHizchfitra2jysvL1/cOvO9iC1d3VKeHDh3a8ULNu5XL6z4jo12idpynTvw9+5YMxVCKe1c9y3UHXsSP7SRzNr/NwroVLG9aTcQX4sp9TsVvWHvGxhoIg7fFoOW7BRjlgrPGRBUJGU9x0oYufPt4XDN4IO/1LeTxvxTwk2F13Lh2NKQVU4c0c3vFVkJ5Bh0rApjbwFlnolOKth8WUDQ9QfAkGzo+n7OQlb/Zj6qNNfN+8xqK/BEG5ldy+rCsl8YVTWWklNHFg9kabWRu9Tts7awjYAW9Gw66yHAdb9HuxPucElFKdYnIy0OK+11y9rxrvf4FVZZozbwti7h90i/43sgTsD0XV3u8UbeCXy+9H0uZdKU7uXTfMwiYQWz9BXFxAQKQeC6AW2diag+jWKMCoAKCc7nDGZfXE0kkOWfJPtzj78d7HYVUE+GMwU38bZ+NRCo8uADCbUniM4NE/xbGKtN4zYrWy/Ip/FWS/KtTkMn5B71calwvXFoWKuR3Hz7K2rYtAJw38niePG46Gc8mzwryxIbX+N4rN2S1mJPirmNuwMBQiUzshZyxYfR2JnxOXUajyRfHFwxlcNFgVbtjI1HPpiKvkh8uuo1nNr3FsMJ+rNixjjNf/jUlwULanSSJeAvHDpjQoyi0t5uF5gLFkHw8QPSeMEaxxigVjGLBrTXRrQbJu4M0nFLEcbMT/CVTjXzmsnBVAcfXtXB//mYi+R72pyaJO4O0/ziP5IsBlCHo1uwyOqNU6Lo5TNu0fDquiWR/7xVL65bNYV+IGyZcBNqlf0EVz2x4jdtXzqLIn8f7Tav50eI7qMivpDKvgrKiQXLhqBNMNM1zV7zwYM6d7+1RiSxatChnLLpFWoQ/HHIZT657mdVd9WzsrKVfXgW3r5xFv7xyPm3dRL/8StZ31HDSoIM5/tAfcHT/A4Gs52IXx4AG8sHbZtBxYwQjX6MiQtn9Mcy+muTcAIlnA9grLLxVJm2N+fRv6uKwAWli40qYOq8R/8Nhduzrx11h4bUrxM2SwyjV+PZxCZ1ogw3Re0MkXg5gBIW8aRl8ffXnQuEimqnDjuSVMVN4Yu18gv4wr9Qu55CKUbyz4VPSbpqUm8FLd/HXo6+XYn8+tmN3nHPwOadNWD1hwaJFi9K9BbvaPR6SSqX+FAwGf5W7yaqNNTPmiWkURsq5fNTJ3L7yKa4/8CLeaVxFzE7w7pl/2yUioDFZ8Oz5nDxhFsqwQLlopei6MUzskRBmnqbg6hT5v0hBJ1CV/QpniUn0r2Hszyyws5+lHEFEoX2CGRR01MAo1fj3cwns7xKY4GCN8CCUnUudv4gQeySENdCj/NFo9hoGmzZllcghE48haScJ+8MA1MdbaM9EGV44gF8vvY/jBx7M5q4Guuw43+k7nkl9x+1CfNu2362pqTll+PDhsW7R9zlTLugPDonqFE+teVXlB/JY31bNnZOv5rCqsYwqHkRruoPLxpzKrw/4Li9UL+byt28hzxdm39JhXDL65B63kmhQ+UL6TR+dv43gbjUxfAJ+CJ+UAT9IUmG/aJFZ6sNeY+HWGOCCbgHJ2lyQAitP0KIQDWaVJnJWhsCRDoSBdpAmoASCRzl0PRgmNNnGOtRDbwcjlzjh5fDvbSufZvmOtfhNH6cOOZxLRp2Mqz3iTpoTBx2acx5okm6GungLhlL0jZS5WmtDRO4cMWJEtDeMsXpxop49e7bpaW9UwPJx72fPq5ZEKyFfiIyX4YRBE3nkmN8QNANs7Wrg76vncvOymVTlVbK9s5ZZJ9+SdR1ILy9VQHDWWjgbLKyhHm61ifKE5EsBnDtM7I98eM0KnVDgZbnON9jD9hn4otkmXAvsgyG/SZP6zEfmPR8t7/uwBnmETrIJn5nBN9KDUsgszXYn9Zof3wMu4dMzPTKwW6oc1X9/pi+9j0i4hBc3L6Q21pwF1jnC/WDRbcza+DqmGaDIH+aVU2/z+kbKrIxt3xkOhV7YPQFT7Z5MuaWhZuKwvoNev2PVM+FfLvitBEsGqWH5fdjQVs2VY89mYp/RvFj9Lm/WfUSfcAnr2qopC5ey9vwnKAsWoDF49bnzOfHAWRhBE7cGOq6J4Fab6C4DSYF4CiNfo5NZwpl9NdY4l6Lj07y9VwFmCianu3C0Qg8SnghVcElJI/azfhJPBHE3mztTfQIQPMImdLxD503hLMaMCLrToM87HVhDhU2rhVbzDQ6ZeDQKxfffuoVHP3kaK1KKIXD9Ad9FgPZMjHtWPE550QBaog38eL8L9N1H/NTIuJklgQ2BoxiDB+g9BtZzUEbt1W/wEhH56NwRxxz+avUSXZNsN9e0VTOosC9vbv+QtJtmccOnhKwA61o389hxN3FU//0pDxXtzEzqxqoZhTXEpfzpKE3HFEFcwK8wTI3KE0JHOETOy+Dfx8UcoLEtxcer8vjZgbX4Ahorx83Dq1O8FSvmpJ+2ET43Q3pugPjDQZxqEyNPk37TT3JBVnmYVRqv3sAolR4tLJKNDCoUWmv+dsTPqQwVsbatmnEVI8lohy2ddXywYx1WIJ+WrjrG99mHmw++JJuZq1VK7aPsHAb88sA6oJPp5FXhYPjubgPpjFd+w9z1r3L9oVeysbMO0zDYp2QoAtxw4PeyYVk3TTwTpyJSxrOzfs0J+91KpCCbyqtKIPl0gPaf5mEUCrpNIaLw7+dQ8JMU/qMcTFOYV1OOz6c5sW9bj2dFK/AMxV83D+SqQXWE/B6qIKvdY3eGiN4b2ql08gTdqSi5I07gcAcKBDMfFi8yKdprLYP27kO+FcY0drX5rl/6AGPLhrF/+UgW16/EUIpzhx9DxBfqxhFGNBo9qbCw8JUvzaHuLvxQW1sbEpH1NalmeWHzYu+xda/I5GevlO3xHSIictK8X4qIFhGR57cslu8890M58vmr5Mq3/iQiIss++FgWP49IpynuViWyFZEOpPPnYakrKpGGYcVSX14itZRJrSqTzPOWJFsM+d0bQyRTa4iuRSR3ujVKpBF54+MSeX55uUgj4m5V0vWLsDQMKJbteaVSX1Ii9eUlst0qla6rwyIpROoQr9YSrxZ5ZObJ4jgid696Wkb/83yZ8Mylct3794vtOeJpT46b+3PZkewQEZHGeIuk3Ix0ZRLSmYmLiNgiIplM5v7dvdGfA9I59jQHDhyYAl4JmUH50eLb9R9WPEpzqotDn/4+f1/9IhXhElbs2MD8bUu44I2bqY41sXDjGwwvHogA+++/H3WxX7F9o4dZaOG6CkwwKzRup4l0Zj2tvr1dPAP8fpcFzaUcVBTF79PoXqv4TSVoByaXd7A6lkdbyoehhPjzAXRcYRZrVIEgHhRel6TgN0l0A2jXwsh3eXlhMfsdegeG6XHKwMPZHG3kk/Zqbln+IDcuf4ht0SZKggU0p9oZ++QFVD16BhUPn8px835O2s14gM/13I9bW1tvyOkJ/VVLvUREVFNn69xyX4E6etAEtbFxNZ1uhoJQEdctm8mS+pW8VvsBD695CVM0CsX39r+AaXsdhQJ8pnDaWX/izZWXsX61g1UioE0kLPiGuVhDPLwdBs5mk/x9HeJ7maxriXBUZTva2YNrShSWKRxV1kF1LITKB6NC0B0GXpOBpBVOu4U1wsPzFEbQhxF2efGFfPIGPifj9hmBoUyGFPbjT4deiZOJYfrzeHT9An77wUNk3AynvXwdm7vqKAsVE0t28l/7nKkrwyWm47oNsWjsjH79+rXm4ubylSuVeq1Gmr7Babjp1Cf/Szc6ScPTLqNLhrChfSsZ7XJI5T7UdNZy71G/5tTBE7NhQ8/B1R4Rn59U2vCefebP5MlvjRMmZ1So0ICowlOa9Fw/iTcDVPwxyuOZPvTH5qiqdrTzJbGR7qC7BV69QefvIvjGuATPtEk+E6RgssY4LsXWlbBg0d4yduLjfOfwCWpx3cektUP/SDljSofydt1HrG6r5oCKkdy4/CEO67Mvr9QuY21HLZ6b4toDv69/d/Clhqu9zkQsflxRUdGH33gRTjesEU/+anuubO7Y7kbuP0b482i5atHtUv7QyfJ67QeScNIiIvK3Vc/LxDmXy9Ev/kRu/3iWeFp3182RDz5YI3/986nOy0+hU9sQ6UQkaorXrMStQ+YuLxe3VvXIvS86e2RjDSJNiG5CpNUQiRoiLtLwGTLz9qC+47afO3UNiezLPTf9Wu1yzd2HSvj+o+U7z/1Q4nZSREQ+3rFBJr/w42xJKTcj7zesko+aN2gR8WzH6WjuaB7/VWWm1BeNs4hEmpub9zUsa3R5aelDAOs6atRbtR/wX+Om8sSG13h52/s8ffwMrlv2AH/+6J/0y6tg+44N8vp5j8ix/ScYXcn4f/mV5IVC+dcBha+88jbrV93pDihfYB42TquqQTm/k63RjqCMr168pwUQA8MyIOBCEtZugRVr+uhO+2x98OE/tg4+aARAe0e046dhX3hAIBT44+inLnTrYo2Wq11OHXIET59wM2e9cj1nDJ3EhSOPpz3VRXGooNvpIEDacZxXMpnMb/Pz89d8UZa+2lO5uZxN/KNgMNhj6L5e+wGzN71JYbCAfCvImXsdyQ8W/oX7Jv2S89+YQWcmRsD0M6nvePfhY35jGQ4/VX51dzZZaevgirLKqw0rdDEQWbpsNR8ufdC13DnmgWMa1X77gK8ASJnojEaZ8rkPy/pBTQgKoGltgpXrTaltmeQVll9oTjz8XNW3KgjQmU4nHmtv77qjX79+tauatlTuWzl04xt1H+adNf9aiYs2q0Il3HbYj7j3s+e554ifcetHT/BG3ccEDB/njzyW04d8h/3LR0rEF1Su5+pkInlGQUHB/D2tjd4TAU2llNcZ65xWmFf4zOq26szV790TqI41EbMTGEphuzZVeeWUBAvZHt9BRaiImmgjc0++1ZtQOcrMZDKPBIPBS3Ll66Q7KbGurm5EVVXZTwwjcCFQUFefZOHbc7ym2kfZq98i84gJUNoPSJpox+uVU26gQgK2sHYzfLZluOeY5zBm3IXmfuNHdH/6qkSia1ZjY8uTw4cP3969wkopZadSqcuCweCDLXaU1Ts2yfCigerSt2/hwIqRvFj9LuvaqimNlBF3kqRjzVyy//ne/UddaypPoq7j/iIYDD4NJL9sxdLnlMgDK1b4bNt+U0TkR4tvd7htnMvdEzV3HSx5M0+QqodPk1FPfleC902Wx9a9Il12whMRyTj2mo2trQUiYuZOI7fQuSdFqra2dq9UIvZHEanvlpPvvLtS7rztcnnqgYh0rEekFfG2ZvGcNCKrFiGzHjlOv/rKCxKN94jXZs9LPtTUVH/sXXfdFej1/f7cO41u3JZIJ84QkQ0iol/YvFhPmH2ZOJ7rzdr4pjv00TM9dfehXukDx3t3fPKMnauOVNPZ2TnhXypDt3Xr1iLPdZ8VEbn245lywOzvy6/e/7s7+PFpHreOchfVfey8tHWJHjfrYhERx9WedMW6vrsnwPlFR3t7y2mel3leRFpFRC9bvkH+etv58uHrpki7KamtSt544SB59923JOOIiIgrIq8mk51TexPtq46PN35cbjtOdVOiTVc+dKpe3rSmR8slxZZ3mlbKDrdLsh1x3qlvbx/4deoUqq+zorsz3nlCYaTwQs/zJpum2TdKig4nxiBfBQAnzPsl/fPK5aGjfk3Kzmy1U+lzioqKPm5csqTMV1ZWqi2rLBiJlIlSBaFwOM/2vALPcYKO43ha6zhKBX1+/7hIXvgEXzBc4LjIvXdMUUdNmMfa9TDsgBVy0EEHoN3k+s6mljubt9YuDvv9Tln/oUW2Thd4WluZTEZZIuL3+92Az5eJJ5Np5bqJhG23mOFwpHzI4DeCPv+oic9eqY8beLC66aBLlO06da7rNoeDoTAQATqiqcSTdyz/8M4ZRx7p/su1GLpNu56k65rO4o54x/fFk09EZHY8Gf+t4zprW5Mdknff0fqej57RIiK258ZckdWeSLuI9NQB/DqH56bFc23ZtuoK+fvvkfmPWdLetFI82xZHpEtE2nrsyK9qS8RxRZoyntsiInLxqzfro+ZcpUVEZxy7ZdWqVcUAU6dONe9a8ERB71DU162loL4mIX05DdQ788RsWrdudP6Afr8KR/IvWBLdog+f+0PjjsN/Lj8fcqKirR1dvZXM5mqchkbR9Q3a6+iAeFJ0xgY36xVXPh8qEgKfZfjH7mvk//InAHy27teMqbqV+pYQumQTg0r7QVMTib/djxtL4nV0Io4jogUjFBJxbIzCAlReHkZpqTIry5RvwAB8Qwah+lZxzbpZ+oX6Zcaqk++XICjtus1OLHZNOh7/pGTgwNU95RmyhDNybiv9L69Yz1klDkDz1q19gvn5x4cikeONYHCSCX0BvFSSwzbEjGc+KGH7LReohnQ/8RoaRWcSyjAD4HnKrOpjGkWFYFlgmii/HxUKoqNRvIYmxHFIPv4ERkkhZmUVvk+rsUt9EPNjFL1OZuTexB98mOjjD4lJGGvwUKUQJa6HW7dBWX2H4zVsz4UvbRRhNClRBDEHDGSMrjUuO/UCzMw85R04Ht/AgZVWcfHjoeJicV13tZNIvJyMxeYvWrTogyOPPNLtbZF9aw7sloOdjY0HhQsKfmCEw6eZkF1IEYuRmL9Aks++KM77Hxh2cx3FhVUEysvpKghgDR+GNXI4/gn7k7j/HwRPOwmrXz+8aCfKMDGrqnB37EDlZX3uOpGg68Y/4K77DAMLAwuPANkkkSSCgc7F+/2jR5J/3S/w7zOa+N33k57/CiVPPIhuas6uVrIs3JpaEEi/tZj0otcp3+87dK5cjk0KM1CCNXZfCZ18nA6fdrLp229n7MN13bVuIvVKOpP6Z3Fl5SdfBKC/jhIxcoGUO/1+/48BRSpFcsGrXvzhf2IvWaokmTR8o0fjGzkc/4H7oQYPQCcT+EpKwXFwc4sGUy+/hm5pwygswCgpQre0I6KxXA9DNIZh4h84AJp3kFr+IUmfL5v/q7IBFiGbP52HQjs29KnAOvgANIrMxs1kqmsIn3sWeC4qPx8jEsbdvp3Qicdhf/gx6YWLCV58PnTFMCwf7uZq0gvfwd2+BTDFGjlKIuecrcNnTzF9++6jck5Az7XtW/1+/w1fVlxojwRcvXq1f8yYMV4qnpoWygs9lVm6XMcffESn5r9i6tbtyrf3ePz7jyM05RRUMJAt0bSjFa92O251Dfb7y9E7WtDJJFpHyRY8ALBEYYoyA6iA3+hIxlQaSCDEcGnFpCwYYYLhwxHJrdJUWMokhvC+ZxMSocgT8rw0YSBihohEIuJF27RgI7m8X4WhFAaKoDJKSglMPgzfiGFZGVleitm3Ct3egbtuI6n5L5NZ8xEGYfzfOUyHz5qiIxeeZxglJUYqHj8vnJ//tIgElFKZLyVgjutUt+pOe95jvnj8uw1lgz1E+4InHkv4vGkYRYV4jQ3Y22pw1m/BW/ERXlMLXqoFATF9xWLtNVT7xuyNb98xZmDoUBUYPBBVUQElRRAMIrbN2edMY/7ChQS0Jl+ECiyOwOVGTNL4gDzAw0+UrXj8F5DEpAmPtGWhtWbOw49w6gknZFMPEklob0eaW8hs3kJ63Qbs1Ws9Z90GcVu3G4I2TPKxhgzAd+B+WOPG4h+9N9agAaTfWEjm7XdIvT4fQZP33Uvc4ofvNzzXfcUfDp/STZ85c+aoadOm7RpU2p1wXdXVI4N9+vzcHwpdAESaDjgc39DBKnTeWXidUZKvvonz9ruEuqKYbpIoLr5howged7QXOv4YM3jYoVBW2ntsMhragTYNUQ1RPxzx0gsvhGvPPFOOqRqhkmV5vKNrGDv6INlv78PZEd+qSsP/JJoYQChyKaF4u6xfv0I+2/ixcbDqT3pbLfP7l8lPNq1Vpf5ALAMrLAibEPQgT0GRAUU90GTVaqJvvK1TL7+qnPeWKZwO8lUBmUH9kP3GEz7nTJyF75J48CFQUPy3u8m78lIBlJ1KLXMc5w95hYUv9RZvn5vWra2tozMi94tIUkTEXbtOOn5xrdSVDpD6vsNlxzGnSBsRSRCRVqtEXrUi8tj4CZJeuFi8RKIbm9muyCe24zyUaG//UbShYVLjsmVDlt31REFvjvc87/fieeIs+9Ct2fCJDHv4NDn2zeulOQcbP6tZLIlGZPOGI6TbcouKyKmvXa8P/MfZ0rb8PUmv2+CIiNiJ1OO9+/EA+NY+9nxpy7p1I6Pt7VMyInd4Ihu78aFTvVXX3XG3PBoukfXkSYywxMwiaS4ZKDX+Uqm1iqT58KMl/sRT4sV7+iWu676aTCa/s7vFRiaT2ddxnPtd142L7UhqzvPSdNSJbg0h2QZSaxZLvVEk2wnKfH+R/MSfL4cFInIIhvwgXCht7e2eiOhoa+v0lnXrRn6FcrJExNzetH2siOhWcfSAx8+QvR6bql3H1mI7trjSvmX9O9K5Cr1+6bGeZzvipmNLJG0vFBEZ98zF3vA5F0pCPMfTWhKpxG29a+/v6dg6fXowtmPHuU463Swi+p2nZnnHgxwQjMjpwTz5q5Uvn5qF0uIvk9pAmdQSlG0g9f32kvarr/Myn6zyskDf9WzbnhWPx/fPJRNFf+A4Tkc3ldOzn5OWM8/RTROOkMaxh0j9kH2kwV8iGwKlMtEfkrG+oFyJT54HafSXuOmpF9pue7u4ruttXLasoHcVt25i5TqndtmdIZW4SUTkzJevd7h1lCxpWOWKiOzoaPqZiDzX2rJZ2lfhrll+qpNj7AfvnT07T0Rq6uI7NLeN9c579WZHRCSRSjzT2/7utqC6nQm9q7Z11tcfK1pL5/yXvdjIfZyPsLy/gJxkBmWoLyBXW2Fp85VKbaSPNAwfL42jDpCmCd+Rth/8WHtr1kovbkzGYrGfUV9fH+7s7ByaTCYvsG37n65ITW9zqO2iK2S7EZKteX3kdYJSg9LpisGO/cvrRGq3d5tMLclk8pfdnpcvCRUogEcWPhIUka2rO7cKt431Dnv+qm5PzqbcfXO6OrZLyye4az8829FaSyLWPhNgR2fbuSIil7z9Z4+/7ONtitWLiGyaPnu6/8vqSucI6s/NuN/1dHDuy2IfeZIbI+IuQ+k3rEJpjPSR2lCRpN54axfT0PW8Jtt1n4/H45dHo9FRra2tBZ+HMAsX5iWamn6mRST52pterRGWGoK6BtPtGLW/m773fpF0ptst8l6is/MHW7Zs+VpbVHRzyNamukNFRH727l1a3TJC7v/sBUeLlo5419WzZ882RWTNjpYOqf0Ab80HV7oiIpl0/D0R8U+fPd0vIhs+7doi3DrKu2bJfVpE9JaW2glfxwvUrQBaGxsPyjjOnT0M8+lnEr/ocmkJlTlbMb0aLGk6eLJ4tu1px5FkZ+evampqir+w0Ryr+8gW0XlCkknZXtTH3oZyWo45RWTBa90DUZ8Ruadr+/aD9/RhfI3NVdLp9E+11tLn4dMd7jpENnbWahHRG7dv7J+ItkwREVnx/p/c+CZk49IRUl+/1RMRaW9vnwLgOd6dIiKFD57kVD1yhqNFi+M4v/+622T0Huh1Dz2Un0kmp3oi8zyRlLS0in3zLVI3YJTeAm7HL6+zc4rqiW6/QLevcZdGcyOv2traxoiI3fmTq52uaeeLrFkvXtaj8mbGdS9aPXt2Se8PyVWGVN9kdxrbth8WEfe8125ODXp8qu2Kp8X1anL3/N71PG/T+2FH2izxtiIfvX+DIyJePNp6PUBrtONsEZGjXvype9DsKxxXPNdzvZXTp083vsG3GLtza9f27cNtkes9kVUSi4n8c5a0jD9EUovecUTEbqut3UdE1OzZs80vnF6OyEwREaneJiKy1RH5c0dzNjrV+95vUzqzu3OZTOaDbnZudaOS2yfkNaUUrhu/TERkxaKjM9FN6Jrl6HWr59kiIh0dzWd3wy3P85z6RMsuMqq1tfWgb7rXSE427tKfqWDGRI72RP7hxGI7ZMvWrIJNpx/ao5jokQutraNcx+myXfdlV2Ta6tmz8/bwon+1brPKZDLjE4nEmYlU4o/iyZuu69bH4/HfZt39q0s8z9vkulpWffSgbN74djeBP62vrw+LiFq9enWe4zj1IpJxHXezbdvzHce5t66ubvy/sllLLyXYczSKVGRELrVt+23XdRPRaHT0594xffp0I+tebx/X2dl5wB5w239rwe7GxsbIxo0bA92D09XVNVxEXpOsA7XTde257Ttd7CoHv0bX1NQMu2vB13frfwuu3HWKd3Ud0tLScsBXDlIvpfLfUiV8N3xmfJGAr1n3Xt+1a1dU7enanjjnv+N7v2rm7fLjdBFj7U1rrDmLWrI2XkWLMGea96X+xEnTc6M0eU/397r+RcdkDhi5UeVVjZDFueX0UyePMYr7DpWZVx7o7Nn2FHXFAx9ZHQ3VqrqxQz7aMEJg0Re2/9X9mG4wdYxix5ovHoDJk7mib7564IoD3K8d3uQ/YHuvz4381Nn/70orTJ9uMP1fE0/WzrXzSjj9nlJU3rloQzAtAy/TztxLZn1+XX7u/lMeKMMXOgftCmbAwEm3Mf/SWTvbe6w0q9T0N543mAFDdKZZKfX8Lh2eMc1j0r15FOdNRDEEDKtnLYMovUv1hVw7OJkG5l8yt1d6UnYgZkzzYAZMeXgAYuwH0pccr6N6EVaLYIYMPKeOud97sad/PQScfpNiBoJj9SccuTdbgyAIyUwd8PTO5dO5l3ffL94grPC9iAtWCJxULTCL6WSvawYSCP/9G9dFEA2+MCQz64DnQRRT52SJd/rjV6DU9ZjWIJS5mxSSPbQTAaf5E2Buzzq5qbNN5kzzOHXmGHzhGxA5GdOXn13RvQfpJh74I5BsWwG82NP/zwWVDNPFSbigNNozQDq+YpJl7xetEf35+5Xp4iTdnR2TXHmpr5T1Hmgzu4gBmDrHYM40j9MevhV/5FrcFDhpj6+uceqBmEiunW7OmzPNY8rD52MGZmL6IrgpcFNutmL/l7bT8eVROe0qTJ/VU4NYqS+XN+KpXBu6V12O3dpTVi+CghW0vnQjmu5FJr4QuOls5vqcaR6nPjyFYP612DE3myyjTKyg+YVloXpzYCaRbeemRSZzprlMefhUfKEn8RywbRfI9tvwWXte59fNyZmif9N2GJItjKW9LjKxhdmla4aJEkVvjSZKIWKA0uBZiN7QoyUNdT3azUaZDNNAaw83vSi3rNBA7aHyjKARTBRrAMVNkz1W3VeBmP9Ae6BdD2WY+EIKJ7Udz14DykUptUt73e3AZ7k93IQZM/4HCSgIpqXQbjXzLj3jGz9/ar9BoMbj2oAyUKaDkqm8eNHcr93GpOkWSrlMefgqApFyMjEHZZoYlsJJT0e7dzLvstjXXPYu/6YNWQwfU2dns7SKOz7PMR8Bp1yxUw41zjSZeaWDJ1X4TD/aczEDFk5yFfMuncsVD/joaFAU9xU6ilVPuxsahIoxO9sfPVWYgcckLJQ6C8/OXvOFDJzk7bx48c1fCyKNXiPMmKH/nTvaeMyZ9uWFST66sjeyB64Enz+JaMlG113BsCo54a4CZl4Z/cJ2ps42mTM1G1yePt2AGULpQ/3QahieozAMH04qhuf8helisHaO+gqj4d+6JVB2ER2Sz/H3TMZUGpWLFYtWGD6N8gtOKsmrP1rZ81QOKiDeFoQdmFYFnquxglUEip7llH/ciY6n8RUYGGJkK9U6KTy9njnTmnuwY48o8RehCKI9jRkw8DLbmH95M/Mv/w/fU0kphXZAGUOJFC/co5azQoC7ERi5E4gpycGOGKc/Ogsr/DO8qIeXNrGCx2L5jkUC7MRvKgsElG7nzMefJx29kRn/1cSkhRbM2AOa/9e3ETL+p/fyQrvu50/PQbsukPrcI3PWZKegm/kDTmIL/ogfUQ5u2sHLuHiOl/2bcfHSLq7tgZRgRS4jWPQepz86jMVHuv//sa+cUgrTb33+9PkwAxZK7WEnlxznvHRlK5I+CddeSSDPhy+UfcYKmJgBK3sGLUzLRHsemaiNGRgG8jQn5Fxe2lP/w9uifUVVP2XKN3INiM7gpreilN4NR2skodDduG93Gs7QWTv4io1Mmj6RkqGXAFPQ3sAsqDa8bBvaQZn9sALleBkTJ+7iyzsQT08F/onym7vWAPjX96TblYCBkIsoFxET0YDK44Qf+3j1bnsX82vtGMX06QYf+cIYZnalMsoAw8len6M+V6jA8ht49kbmfn/8F5gh8qX/7yHijDRwX/acajJph2LxYt1tw3DGfRV46p9YwWNx0lnngmGckSWg5yJaepSalgImTbdYfJP3bYsZZgk44yaBGWDajdiBDgyrHM/xMAMDCOx3AKj3mTrbz+g1WVmyvNFixowMU/5xEmaA3JoEE9OsyWGxPe588C03BenliQGmTjUpPsZgQ4Ow+CaPxb3uuWKmj5lX7mDKzN8h/mOzystTwAAAnFQ9pr8TwyzGczSWfzDF/fcH9cEu/fuiY8ZN0u2F2Y0DlTBdDGaoLk5/9EMs/4nYrodSfpR1FyfcdTRzpvXGXBlOf/QgDOunuEnJmkuGAv0WQA+o/WY5iV8++t0Adg7AHK8b5+xyzCQ7A8Qs66l2lt0Pw+mRo6c/8hGm/2h0ykWZflTgHk576BjmTPsaVsiML5nC3dNOuw8AJ6EwcDMaX/BAQkXvMeWxP6Dtj8AXwDRPQvEbIB+tPQyfgZ3sRFmzAdixRn+NOop8AzMsiD+vCsP94me1pTAsIVCwF6bvLzm7WTAsAbWu19vvRxnHZPuX1vhCB4Es4YxH/ohnrcTwPs+Fhic4PgNlJ5l3WcOeCThnmpedJpfNY8ojLxHIP4VMzMFJgxXYF9N4GkfbID58AYWbBs/VKKXxh31kOm/khUt2MHW2yeg1epep9W2PbtdTsGw/QgULEU9/ZWK86Q9mbR4nu6WX9hTafbLHHp578fNMeeR1AgXHZfuXyvZPGbOQtAu5rM7e4+yZHn6fhSeLgONyslh/HsbMyHmbPf/3cVKrCBT4QIGbcXFSHobhRymV9QF6LoZhECj0kep6iBcvubenw99Wq38hUQyFaQUwzBCGFfzSUzuC53goPIJFFm7qKeZdtpDpYjA5J3+19z2c1Jps/9jZP5SFUgEM5ccwdp5KghiGj16rrb4AB87QcJPipQtacZJH4yTnYPkMfEELwzRzGgwMy8IKWSgrTiZ2I/O+fznTpxvMmaa/0lX/rTG4J1nHrSdfeqIUps/EF7HIxJ7DtS/PKaCsI2D6TYr5lzcTjx2Fk34eK7Czf0i2hv3uJ8pDRNhDnrS1R+A6fbrBjCtbgWmc8ehpKOtSRCaCKkXwEF2L57yBbd/Hy5d+ivT49eS/E4Xv+veL5KtyEL0Gz/k7L1w4M6s8dsYwdsKhH+0AzuK0R8/ANC8BfShQskcR0bNF2udDm/8fR6EaMOfSNSYAAAAASUVORK5CYII=" alt="Brasão da UFSC">
+    <div class="titulo">
+      <h1 id="tituloPag"></h1>
+      <p class="subtitulo" id="subtituloPag"></p>
+      <p id="progName"></p>
+    </div>
+  </div>
+  <div class="modo" id="modoLink"></div>
+</div></header>
+<div class="faixa"></div>
+
+<main class="wrap">
+  <!-- ================= VISÃO DOCENTE ================= -->
+  <section id="viewDocente">
+    <div class="card hidden" id="cardExemplo" style="border-left:5px solid var(--broto)">
+      <h2>Exemplo preenchido</h2>
+      <p class="sub" style="margin:4px 0 10px">Docente fictício com dados de 2025 e 2026. Troque o ano-base, abra as categorias, clique em Editar e teste à vontade: nada aqui é enviado nem altera o seu preenchimento. Ao sair e voltar, o exemplo é restaurado.</p>
+      <div class="row"><a href="#exemplo-painel"><button type="button">Ver o painel de evolução do exemplo</button></a>
+      <a href="#"><button type="button" class="sec">Voltar ao meu formulário</button></a></div>
+    </div>
+    <div class="card aviso" id="cardAviso">
+      <div class="bloco proposito">
+        <h3>Para que serve esta página</h3>
+        <p id="propositoTxt"></p>
+        <p>Você preenche uma vez por ano-base, pode salvar e voltar depois, e gera um arquivo único para enviar.</p>
+        <p><a href="#leia-me">Leia-me: como preencher, onde seus dados ficam salvos e como fazer cópia de segurança →</a></p>
+        <p><a href="#exemplo">Ver um exemplo preenchido (docente fictício) →</a></p>
+        <p>Prefere planilha? <a href="#" id="lnkModelo">Baixe o modelo em Excel</a>, preencha e envie.</p>
+      </div>
+      <div class="bloco fora">
+        <h3>O que não precisa ser cadastrado aqui</h3>
+        <p>Estas informações são buscadas direto na fonte. Mantenha-as atualizadas nos sistemas abaixo:</p>
+        <ul id="listaFontes"></ul>
+        <p><a href="https://lattes.cnpq.br/" target="_blank" rel="noopener">Acessar a Plataforma Lattes</a></p>
+        <p><a href="https://orcid.org/" target="_blank" rel="noopener">Acessar o ORCID</a></p>
+        <p><a href="https://www.webofscience.com/" target="_blank" rel="noopener">Acessar o Web of Science</a> <span style="font-size:.85rem">(na UFSC, pelo Portal de Periódicos da CAPES com acesso CAFe)</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>1. Identificação</h2>
+      <p class="sub">Preencha uma vez. Suas respostas ficam salvas neste navegador e podem ser editadas e reenviadas depois.</p>
+      <div class="grid">
+        <div class="f-half"><label for="dNome">Nome completo do(a) docente <span class="req">*</span></label>
+          <input id="dNome" type="text" placeholder="Digite seu nome completo" autocomplete="name"></div>
+        <div class="f-third"><label for="dAno">Ano-base <span class="req">*</span></label>
+          <select id="dAno"></select></div>
+        <div class="f-full" id="boxProg"><label for="dProg">Programa de pós-graduação <span class="req">*</span><span class="help">Sigla e nome, ex.: PPGEAL – Engenharia de Alimentos</span></label>
+          <input id="dProg" type="text" list="listaProgramas" placeholder="Digite a sigla e o nome do seu programa"></div>
+        <div class="f-third hidden" id="boxVinc"><label for="dVinc">Vínculo com o programa <span class="req">*</span></label>
+          <select id="dVinc"></select></div>
+      </div>
+      <datalist id="listaProgramas"></datalist>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2>2. Atividades do ano-base</h2><span class="spacer"></span><span class="sub" style="margin:0" id="progresso"></span>
+        <a id="lnkPainel" href="#meu-painel"><button type="button" class="sec">Ver meu painel de evolução</button></a></div>
+      <p class="sub">Abra cada categoria e cadastre suas atividades, ou marque “Não tive atividades nesta categoria”. <b>Cadastre também as atividades coletivas de que você participou</b> (eventos, extensão, convênios, missões…) e indique o seu papel. Se outros docentes do programa cadastrarem a mesma atividade, a consolidação junta os registros sozinha: ninguém precisa combinar quem cadastra.</p>
+      <div class="cats" id="cats"></div>
+    </div>
+
+    <div class="card hidden" id="painelCat"></div>
+  </section>
+
+  <!-- ================= PAINEL DO DOCENTE ================= -->
+  <section id="viewMeuPainel" class="hidden">
+    <div class="card hidden" id="cardExemploPainel" style="border-left:5px solid var(--broto)">
+      <h2>Painel do exemplo</h2>
+      <p class="sub" style="margin:4px 0 0">Dados fictícios de um docente de demonstração (anos-base 2025 e 2026). O seu painel funciona do mesmo jeito, com o que você preencher.</p>
+    </div>
+    <div class="card">
+      <div class="row"><h2 id="mpTitulo">Meu painel</h2><span class="spacer"></span>
+        <label for="mpAno" style="margin:0">Ano-base</label><select id="mpAno" style="width:auto"></select>
+        <a id="mpVoltar" href="#"><button type="button" class="sec">Voltar ao formulário</button></a></div>
+      <p class="sub" id="mpSub"></p>
+      <div id="mpCorpo"></div>
+    </div>
+  </section>
+
+  <!-- ================= LEIA-ME DOCENTE ================= -->
+  <section id="viewAjuda" class="hidden">
+    <div class="card ajuda">
+      <p><a href="#">← Voltar ao formulário</a></p>
+      <h2>Leia-me: como usar esta página</h2>
+      <p>Esta página reúne, num só lugar, as atividades dos docentes que os programas da área precisam todo ano para a Plataforma Sucupira. Você preenche uma vez por ano-base e gera um arquivo único.</p>
+
+      <h3>Como preencher</h3>
+      <ol>
+        <li>Mantenha seu Currículo Lattes atualizado. Não é preciso cadastrar aqui: <span class="naoCadastrar"></span> (veja o quadro do topo).</li>
+        <li>Digite seu nome completo, o programa e escolha o ano-base.</li>
+        <li>Clique em cada categoria e cadastre suas atividades. Se não teve nenhuma, marque “Não tive atividades nesta categoria”.</li>
+        <li>Quando todas as categorias mostrarem selo verde (itens) ou cinza (sem atividades), clique em <b>Gerar arquivo para envio</b>.</li>
+        <li>Envie o arquivo <code>.json</code> baixado para <b class="destinoTxt"></b>. A página oferece botões que abrem o e-mail (Gmail, Outlook ou o programa do computador); basta anexar o arquivo.</li>
+      </ol>
+      <p><b>Atividades com vários docentes</b> (um evento, um projeto, uma patente, um artigo em coautoria, uma orientação compartilhada): cada docente cadastra a sua participação e escolhe o papel (por exemplo, Coordenador(a) ou Participante). Na consolidação, registros da mesma categoria e ano, com o mesmo título e a mesma data de início, viram uma atividade só, com o nome de todos os docentes. Assim, o seu painel mostra tudo de que você participou e os números do programa não ficam duplicados. Use o mesmo título que os colegas (copie do convite, do edital ou do SIGPEX) para a junção funcionar.</p>
+      <p>Quer ver como fica? Abra o <a href="#exemplo">exemplo preenchido</a>.</p>
+      <p><b>Meu painel de evolução:</b> o botão “Ver meu painel de evolução” mostra gráficos com as suas atividades de cada ano-base preenchido neste navegador, a comparação com o ano anterior e a evolução por categoria no quadriênio. Veja como fica no <a href="#exemplo-painel">painel do exemplo</a>.</p>
+      <p><b>Prefere planilha?</b> No quadro azul do topo, clique em “Baixe o modelo em Excel”. Ele tem uma aba por categoria, com as mesmas colunas deste formulário. Preencha nome, programa e ano-base na aba Instruções, uma linha por atividade, e envie o arquivo.</p>
+
+      <h3>Onde seus dados ficam salvos</h3>
+      <p>O que você digita fica salvo automaticamente <b>somente no navegador e no aparelho em que você preencheu</b>. Não há login: a página não guarda seu rascunho na internet.</p>
+      <table>
+        <tr><th>Situação</th><th>Seus dados aparecem?</th></tr>
+        <tr><td>Mesmo computador e mesmo navegador, mesmo depois de fechar e reabrir</td><td>Sim</td></tr>
+        <tr><td>Outro navegador (por exemplo, Chrome → Edge)</td><td>Não</td></tr>
+        <tr><td>Outro computador, tablet ou celular</td><td>Não</td></tr>
+        <tr><td>Janela anônima ou privada</td><td>Não (e o que for digitado nela se perde ao fechar)</td></tr>
+        <tr><td>Depois de limpar o histórico ou os dados de navegação</td><td>Não, o rascunho é apagado</td></tr>
+      </table>
+
+      <h3>Cópia de segurança (.json)</h3>
+      <p><b>Para salvar:</b> clique em <b>Salvar cópia (.json)</b> na barra de botões. Guarde o arquivo num lugar seguro: e-mail para você mesmo, Google Drive, OneDrive ou pen drive.</p>
+      <p><b>Para abrir em outro aparelho:</b> abra a página, clique em <b>Abrir cópia…</b> e escolha o arquivo. Os dados daquele ano-base aparecem preenchidos.</p>
+      <p>O arquivo gerado para envio também serve como cópia: guarde-o. Abrir uma cópia substitui apenas o ano-base daquela cópia. Não edite o arquivo <code>.json</code> à mão.</p>
+
+      <h3>Ano-base: um rascunho para cada ano</h3>
+      <p>Trocar o ano-base não apaga nada. Um ano novo começa vazio, mas a página procura, em <b>todos os anos já preenchidos (anteriores ou posteriores)</b>, os itens que também valem nele pelas datas de início e fim, e pergunta se você quer trazê-los. Por isso, a ordem em que você preenche os anos não importa. Dentro de cada uma dessas categorias também aparece um aviso com o botão <b>Trazer</b> quando houver itens de outros anos.</p>
+      <table id="tabContinuam"></table>
+      <p>Isso só funciona com os anos salvos neste navegador. Em outro aparelho, abra antes as cópias <code>.json</code> dos outros anos e depois troque o ano-base.</p>
+
+      <h3>Perguntas frequentes</h3>
+      <p><b>Já enviei e preciso corrigir.</b> Abra a página no mesmo navegador (ou abra sua cópia), corrija e gere o arquivo de novo. O envio mais recente substitui o anterior.</p>
+      <p><b>Abri a página e está tudo vazio.</b> Você provavelmente está em outro navegador, aparelho ou janela anônima. Use <b>Abrir cópia…</b>.</p>
+      <p><b>Posso usar no celular ou tablet?</b> Sim. O arquivo baixado vai para Downloads (no iPhone/iPad, no app Arquivos).</p>
+      <p><b>Tenho um comprovante?</b> Clique em <b>Baixar minhas respostas (Excel)</b>.</p>
+      <p><a href="#">← Voltar ao formulário</a></p>
+    </div>
+  </section>
+
+  <!-- ================= GUIA DA CONSOLIDAÇÃO ================= -->
+  <section id="viewGuiaSec" class="hidden">
+    <div class="card ajuda">
+      <p><a href="#admin">← Voltar ao painel do programa</a></p>
+      <h2>Guia do painel do programa</h2>
+      <p>O sistema é oferecido pela PROPG para que <b>cada programa</b> faça a sua coleta. Este painel é usado pela secretaria ou pela coordenação do programa, com os arquivos dos seus próprios docentes; os indicadores e o relatório são do programa.</p>
+      <h3>Ciclo anual</h3>
+      <ol>
+        <li>Confira o nome do <b>Programa</b> (preenchido com o que os docentes informaram; pode corrigir) e escolha o <b>Ano-base</b>. Tudo o que vem depois segue essa escolha.</li>
+        <li>Importe os arquivos <code>.json</code> e as <b>planilhas modelo (.xlsx)</b> recebidos por e-mail, no mesmo botão. Pode selecionar vários; o envio mais recente de cada docente e ano substitui o anterior. Planilha com linha incompleta, ou arquivo em que o docente informou outro programa, gera aviso.</li>
+        <li>Confira a tabela de situação e o painel de indicadores. Atividades coletivas cadastradas por vários docentes (mesma categoria, ano, título e início) são <b>unidas automaticamente</b>: aparecem uma vez, com todos os nomes e papéis. Títulos parecidos mas não iguais não são unidos; ficam marcados como “possível repetição” na coluna <b>Conferir</b> do Excel, só para consulta.</li>
+        <li>Exporte o <b>Excel consolidado</b> (uma aba por categoria, com a coluna Docentes) e gere o <b>relatório do ano</b> para imprimir ou salvar em PDF.</li>
+      </ol>
+      <h3>Onde ficam os dados</h3>
+      <ul>
+        <li>Tudo o que é importado fica <b>só neste navegador</b>, neste computador. Nada vai para a internet.</li>
+        <li>Guarde os arquivos recebidos numa pasta do ano. Se o navegador for limpo ou você trocar de computador, basta reimportar a pasta. O botão <b>Backup .json</b> salva tudo o que está carregado num arquivo só.</li>
+        <li><b>Nunca</b> suba arquivos com dados ao GitHub: no repositório fica só o <code>index.html</code>.</li>
+      </ul>
+      <h3>Antes de divulgar (a cada ano)</h3>
+      <ul>
+        <li>No bloco <code>CONFIG</code> do <code>index.html</code>: confira <code>anoPadrao</code>, <code>prazo</code> e <code>emailDestino</code>; se quiser, preencha <code>programas</code> com a lista de programas da área.</li>
+      </ul>
+      <p><a href="#admin">← Voltar ao painel do programa</a></p>
+    </div>
+  </section>
+
+  <!-- ================= RELATÓRIO ================= -->
+  <section id="viewRelatorio" class="hidden">
+    <div class="card noprint row" style="position:sticky;top:0;z-index:6">
+      <b>Relatório anual</b>
+      <label for="relAno" style="margin:0">Ano-base</label><select id="relAno" style="width:auto"></select>
+      <span class="spacer"></span>
+      <a href="#admin"><button class="sec" type="button">Voltar ao painel</button></a>
+      <button id="btnImprimirRel" type="button">Imprimir / salvar em PDF</button>
+    </div>
+    <div class="card rel" id="relCorpo"></div>
+  </section>
+
+  <!-- ================= SENHA ================= -->
+  <section id="viewSenha" class="hidden">
+    <div class="card" style="max-width:420px;margin:40px auto">
+      <h2>Painel do programa</h2>
+      <p class="sub">Digite a senha para continuar.</p>
+      <form id="formSenha" class="row">
+        <input id="campoSenha" type="password" autocomplete="current-password" style="flex:1" aria-label="Senha">
+        <button type="submit">Entrar</button>
+      </form>
+      <div id="erroSenha"></div>
+      <p class="sub" style="margin-top:14px"><a href="#">Voltar ao formulário do docente</a></p>
+    </div>
+  </section>
+
+  <!-- ================= PAINEL DO PROGRAMA ================= -->
+  <section id="viewAdmin" class="hidden">
+    <div class="card">
+      <div class="row"><h2>Painel do programa</h2><span class="spacer"></span><a href="#leia-me-secretaria" style="font-weight:600;color:var(--pri)">Guia do painel</a><button class="sec" id="btnSair" type="button">Sair (bloquear)</button></div>
+      <p class="sub">Para a secretaria ou a coordenação do programa: junte os arquivos que os <b>seus docentes</b> enviaram, acompanhe os indicadores do programa e exporte a planilha consolidada e o relatório. A PROPG oferece o sistema; os dados ficam só neste navegador.</p>
+      <div class="grid" style="margin-bottom:12px"><div class="f-full"><label for="nomePrograma">Programa <span class="help">Aparece no relatório e no nome da planilha. Fica salvo neste navegador.</span></label>
+        <input id="nomePrograma" type="text" list="listaProgramas" placeholder="Sigla e nome do programa, ex.: PPGEAL – Engenharia de Alimentos"></div></div>
+      <div class="row" style="margin-bottom:10px">
+        <label class="row" style="margin:0;font-weight:600">
+          <span style="display:inline-block;padding:8px 14px;border:1px solid var(--pri);border-radius:7px;color:var(--pri);background:#fff;cursor:pointer">Importar respostas (.json ou planilha .xlsx)</span>
+          <input id="arquivosJson" type="file" accept=".json,application/json,.xlsx" multiple class="hidden">
+        </label>
+        <button class="danger" id="btnLimparAdmin">Limpar</button>
+      </div>
+      <div id="adminMsg"></div>
+      <div class="row" style="margin:6px 0 12px">
+        <label for="filtroAno" style="margin:0">Ano-base</label>
+        <select id="filtroAno" style="width:auto"></select>
+        <span class="spacer"></span>
+        <button class="sec" id="btnRelatorio" type="button">Gerar relatório do ano</button>
+        <button id="btnExportXlsx">Exportar Excel consolidado</button>
+        <button class="sec" id="btnExportJsonAdmin">Backup .json</button>
+      </div>
+      <div class="tblwrap" id="tabelaStatus"></div>
+      <p class="sub" style="margin-top:8px">✔ n = itens cadastrados · “—” = declarou não ter atividades · em branco = não respondeu.</p>
+    </div>
+    <div class="card">
+      <div class="row"><h2>Indicadores</h2><span class="spacer"></span><span class="sub" style="margin:0">Indicadores do programa no ano-base escolhido acima</span></div>
+      <div id="dashCorpo"></div>
+      <h3 style="margin:22px 0 4px">Evolução no quadriênio</h3>
+      <div id="dashEvo"></div>
+    </div>
+    <div class="card hidden" id="cardIntl">
+      <div class="row"><h2 id="intlTitulo">Internacionalização</h2><span class="spacer"></span><span class="sub" style="margin:0">Montado sozinho a partir de todos os cards, no ano-base escolhido acima</span></div>
+      <p class="sub">Cada atividade internacional aparece uma vez, no tipo da ficha a que corresponde, mesmo tendo sido cadastrada em outro card (coautoria estrangeira, evento no exterior, acordo, prêmio…). Passe o mouse nos números para ver as atividades.</p>
+      <div id="intlCorpo"></div>
+    </div>
+  </section>
+</main>
+
+<div class="stick" id="barraEnvio">
+  <div class="wrap row">
+    <button class="sec" id="btnBaixarXlsxDoc">Baixar minhas respostas (Excel)</button>
+    <button class="ghost" id="btnBackup">Salvar cópia (.json)</button>
+    <label id="lblRestaurar" class="ghost" style="margin:0;font-weight:600;color:var(--pri);cursor:pointer;padding:6px 8px">Abrir cópia…
+      <input type="file" id="arquivoRestaurar" accept=".json,application/json" class="hidden"></label>
+    <span class="spacer"></span>
+    <span id="statusEnvio" class="sub" style="margin:0"></span>
+    <button id="btnEnviar">Gerar arquivo para envio</button>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitulo"></h3>
+  <div id="dlgCorpo" style="margin:10px 0 18px"></div>
+  <div class="row"><span class="spacer"></span><button class="sec" id="dlgCancelar">Cancelar</button><button id="dlgOk">OK</button></div>
+</dialog>
+
+<script>
+/* Papel do docente nas atividades coletivas (definidas no bloco da área) */
+const PAPEL_CURTO = Object.assign({'Coordenador(a)':'coord.','Participante':'part.','Autor(a) ou inventor(a) principal':'principal','Coautor(a) ou coinventor(a)':'coautor','Orientador(a)':'orient.','Coorientador(a)':'coorient.'}, typeof PAPEL_CURTO_AREA!=='undefined' ? PAPEL_CURTO_AREA : {});
+COLETIVAS.forEach(id=>{
+  const c = CATEGORIAS.find(x=>x.id===id);
+  c.campos.splice(c.campos.findIndex(f=>f.id===c.resumo[0])+1, 0,
+    {id:'papel', label:'Seu papel', tipo:'select', opcoes:PAPEIS[id] || ['Coordenador(a)','Participante'], larg:'third'});
+});
+['docentes','coordenador'].forEach(k=>CATEGORIAS.forEach(c=>{ const f = c.campos.find(x=>x.id===k);
+  if(f) f.ajuda = 'opcional: se os colegas também cadastrarem, a consolidação junta os nomes sozinha'; }));
+
+function exemploPorAno(){
+  const porAno = {}, numerais = ['','II','III','IV','V'];
+  Object.entries(CONTAGEM_EXEMPLO).forEach(([anoTxt, cont])=>{
+    const ano = +anoTxt, itens = {}, nada = {};
+    CATEGORIAS.forEach(c=>{
+      const n = cont[c.id] || 0, base = EXEMPLO[c.id][0], k0 = c.resumo[0];
+      if(!n){ nada[c.id] = true; itens[c.id] = []; return; }
+      itens[c.id] = Array.from({length:n}, (_,i)=>{
+        const it = JSON.parse(JSON.stringify(base));
+        Object.keys(it).forEach(k=>{
+          if(typeof it[k]==='string' && /^\d{4}-\d{2}-\d{2}$/.test(it[k])) it[k] = (+it[k].slice(0,4) - 2026 + ano) + it[k].slice(4);
+          if(c.campos.find(f=>f.id===k)?.tipo==='year') it[k] = ano;
+        });
+        const v = VARIA_EXEMPLO[c.id] || {};
+        Object.entries(v).forEach(([k,ops])=>{ it[k] = ops[(i + (ano===2025?1:0)) % ops.length]; });
+        if(typeof AJUSTE_EXEMPLO==='function') AJUSTE_EXEMPLO(c, it, ano, i);
+        const fp = c.campos.find(f=>f.id==='papel'); if(fp) it.papel = fp.opcoes[i % fp.opcoes.length];
+        if(i>0 && !v[k0]) it[k0] = `${it[k0]} ${numerais[i]}`;
+        it._id = `exemplo-${ano}-${c.id}-${i+1}`;
+        return it;
+      });
+    });
+    porAno[ano] = {itens, nada, enviadoEm:null, alteradoEm:null};
+  });
+  return porAno;
+}
+
+/* ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
+const LS_KEY = 'coleta-' + CONFIG.area + '-v1';
+const LS_ADMIN = 'coleta-' + CONFIG.area + '-admin-v1';
+const FORMATO = 'coleta-sucupira-ufsc';
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+};
+const fmtData = v => { if(!v) return ''; const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m?`${m[3]}/${m[2]}/${m[1]}`:v; };
+const norm = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+const slug = s => norm(s).replace(/ /g,'-');
+const destinoTxt = () => CONFIG.emailDestino || 'o e-mail indicado pela secretaria do seu programa';
+
+let modo = 'docente';        // docente | exemplo | admin
+let estado = null;
+let catAberta = null, editando = null;
+
+function estadoVazio(){ return {versao:2, docente:{nome:'', programa:'', vinculo:''}, ano:CONFIG.anoPadrao, porAno:{}}; }
+const VINCULOS = CONFIG.vinculos || null;   // ex.: ['Permanente','Colaborador','Visitante']
+/* Um rascunho por ano-base: estado.itens/nada/enviadoEm/alteradoEm apontam para o ano selecionado */
+function montarEstado(raw){
+  raw.porAno ||= {}; raw.docente ||= {nome:'', programa:''};
+  const doAno = () => (raw.porAno[raw.ano] ||= {itens:{}, nada:{}, enviadoEm:null, alteradoEm:null});
+  ['itens','nada','enviadoEm','alteradoEm'].forEach(k=>Object.defineProperty(raw, k,
+    {get(){ return doAno()[k]; }, set(v){ doAno()[k] = v; }, enumerable:false, configurable:true}));
+  return raw;
+}
+function anoVazio(a){ const d = estado.porAno[a]; return !d || (!Object.values(d.itens||{}).some(l=>l.length) && !Object.values(d.nada||{}).some(Boolean)); }
+/* ---------- itens que continuam valendo em outro ano-base ----------
+   Procura em TODOS os anos já preenchidos (anteriores ou posteriores), então a ordem de preenchimento não importa.
+   Um item vale no ano se começou até 31/12 dele e não terminou antes de 1/1.
+   Sem data de início: só conta se veio de um ano anterior. Sem data de fim: continua valendo. */
+const origemItem = it => it._origem || it._id;
+const CAMPO_CHAVE = {comites:'atuacao'};
+function chaveConteudo(c, it){ const cat = CATEGORIAS.find(x=>x.id===c); return norm(it[CAMPO_CHAVE[c] || cat.resumo[0]]) + '|' + (it.inicio||''); }
+function vigenteEm(it, de, alvo){
+  const comecou = it.inicio ? it.inicio <= `${alvo}-12-31` : de < alvo;
+  return comecou && (!it.fim || it.fim >= `${alvo}-01-01`);
+}
+function vigentesDeOutrosAnos(alvo, so){
+  const destino = (estado.porAno[alvo]||{}).itens || {}, res = {};
+  (so ? [so] : CONTINUAM).forEach(c=>{
+    const jaO = new Set((destino[c]||[]).map(origemItem)), jaC = new Set((destino[c]||[]).map(it=>chaveConteudo(c,it))), l = [];
+    Object.keys(estado.porAno).map(Number).filter(a=>a!==alvo).sort((a,b)=>Math.abs(a-alvo)-Math.abs(b-alvo) || b-a).forEach(de=>{
+      (((estado.porAno[de]||{}).itens||{})[c]||[]).forEach(it=>{
+        const o = origemItem(it), k = chaveConteudo(c,it);
+        if(jaO.has(o) || jaC.has(k) || !vigenteEm(it, de, alvo)) return;
+        jaO.add(o); jaC.add(k); l.push({it, de});
+      });
+    });
+    if(l.length) res[c] = l;
+  });
+  return res;
+}
+function trazerVigentes(achados){
+  Object.entries(achados).forEach(([c,l])=>{
+    const lista = estado.itens[c] ||= [];
+    l.forEach(({it})=>lista.push({...JSON.parse(JSON.stringify(it)), _id:uid(), _origem:origemItem(it)}));
+    estado.nada[c] = false;
+  });
+}
+const anosDe = l => [...new Set(l.map(x=>x.de))].sort().join(', ');
+async function trocarAno(novo){
+  estado.ano = novo;
+  if(anoVazio(novo)){
+    const achados = vigentesDeOutrosAnos(novo), todos = Object.values(achados).flat();
+    if(todos.length){
+      const nomes = Object.keys(achados).map(c=>CATEGORIAS.find(x=>x.id===c).titulo).join(', ');
+      if(await confirmar(`Trazer itens que valem em ${novo}?`,
+        `<p>Encontrei <b>${todos.length} item(ns)</b> já cadastrados em ${anosDe(todos)} que também valem em ${novo} pelas datas (${esc(nomes)}).</p><p>Deseja trazê-los para ${novo}? Você poderá editar ou remover cada um. As demais categorias começam vazias.</p>`, 'Trazer itens')){
+        trazerVigentes(achados);
+      }
+    }
+  }
+  salvar(); rotear();
+}
+function salvar(){ if(modo!=='exemplo'){ estado.alteradoEm = new Date().toISOString(); store.set(LS_KEY, estado); } atualizarStatusEnvio(); }
+
+/* ---------- roteamento ---------- */
+/* SHA-256: usa o do navegador (só existe em https) e, fora dele, um cálculo próprio */
+function sha256js(t){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const by=[...new TextEncoder().encode(t)], bits=by.length*8; by.push(0x80); while(by.length%64!==56) by.push(0);
+  for(let i=7;i>=0;i--) by.push(i>3?0:(bits>>>(i*8))&255);
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<by.length;o+=64){
+    const w=[]; for(let i=0;i<16;i++) w[i]=(by[o+4*i]<<24)|(by[o+4*i+1]<<16)|(by[o+4*i+2]<<8)|by[o+4*i+3];
+    for(let i=16;i<64;i++){ const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3), s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10); w[i]=(w[i-16]+s0+w[i-7]+s1)|0; }
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){ const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0, t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      h=g; g=f; f=e; e=(d+t1)|0; d=c; c=b; b=a; a=(t1+t2)|0; }
+    H=H.map((x,i)=>(x+[a,b,c,d,e,f,g,h][i])|0);
+  }
+  return H.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('');
+}
+async function sha256(t){
+  try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+  catch(e){ return sha256js(t); }
+}
+const CHAVE_SESSAO = 'coleta-' + CONFIG.area + '-painel';
+function liberado(){ if(!CONFIG.senhaHash || window._lib===true) return true; try{ return sessionStorage.getItem(CHAVE_SESSAO)===CONFIG.senhaHash; }catch(e){ return false; } }
+let estadoEx = null;   // exemplo em uso (refeito ao sair do exemplo e voltar)
+function prepararEstado(ex){
+  if(ex){ if(!estadoEx) estadoEx = montarEstado({versao:2, docente:{nome:EXEMPLO_NOME, programa:EXEMPLO_PROG, vinculo: VINCULOS ? VINCULOS[0] : ''}, ano:2026, porAno:exemploPorAno()}); estado = estadoEx; }
+  else { estadoEx = null; estado = montarEstado(store.get(LS_KEY) || estadoVazio()); }
+}
+function mostrar(id, link){
+  ['#viewDocente','#viewMeuPainel','#viewAjuda','#viewGuiaSec','#viewSenha','#viewAdmin','#viewRelatorio'].forEach(x=>$(x).classList.toggle('hidden', x!==id));
+  $('#barraEnvio').classList.toggle('hidden', id!=='#viewDocente');
+  $('#modoLink').innerHTML = link;
+}
+/* Navegação feita pelo próprio código: funciona também em pré-visualizações e
+   hospedagens onde o link "#" vazio não dispara o evento hashchange */
+let rotaAtual = location.hash.replace('#','');
+function ir(h){
+  h = String(h||'').replace(/^#/,'');
+  rotaAtual = h;
+  try{ history.pushState(null, '', h ? '#'+h : location.pathname + location.search); }catch(e){}
+  rotear();
+}
+document.addEventListener('click', e=>{
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if(!a || a.id==='lnkModelo') return;
+  e.preventDefault(); ir(a.getAttribute('href'));
+});
+function aoMudarEndereco(){ rotaAtual = location.hash.replace('#',''); rotear(); }
+function rotear(){
+  const h = rotaAtual;
+  const mRel = /^relatorio-(\d{4})$/.exec(h);
+  if((mRel || h==='admin') && !liberado()){
+    modo = 'admin'; mostrar('#viewSenha', '');
+    $('#campoSenha').value=''; $('#erroSenha').innerHTML=''; setTimeout(()=>$('#campoSenha').focus(), 50); return;
+  }
+  if(mRel){
+    modo = 'admin'; mostrar('#viewRelatorio', `<a href="#admin">Voltar ao painel</a>`);
+    iniciarAdmin(); gerarRelatorio(+mRel[1]); window.scrollTo(0,0); return;
+  }
+  if(h==='admin'){ modo = 'admin'; mostrar('#viewAdmin', `<a href="#">Voltar ao formulário do docente</a>`); iniciarAdmin(); return; }
+  if(h==='leia-me-secretaria'){ mostrar('#viewGuiaSec', `<a href="#admin">Voltar ao painel</a>`); window.scrollTo(0,0); return; }
+  if(h==='leia-me'){ mostrar('#viewAjuda', `<a href="#">Voltar ao formulário</a>`); window.scrollTo(0,0); return; }
+  if(h==='meu-painel' || h==='exemplo-painel'){
+    const exP = h==='exemplo-painel'; modo = exP ? 'exemplo' : 'docente'; prepararEstado(exP);
+    mostrar('#viewMeuPainel', exP ? `<a href="#exemplo">Voltar ao exemplo</a> · <a href="#">Meu formulário</a>` : `<a href="#">Voltar ao formulário</a> · <a href="#leia-me">Leia-me</a>`);
+    mpAnoSel = null; renderMeuPainel(); window.scrollTo(0,0); return;
+  }
+  modo = h==='exemplo' ? 'exemplo' : 'docente';
+  const ex = modo==='exemplo';
+  mostrar('#viewDocente', ex ? `<a href="#exemplo-painel">Painel do exemplo</a> · <a href="#">Voltar ao meu formulário</a>`
+    : `<a href="#meu-painel">Meu painel</a> · <a href="#leia-me">Leia-me</a> · <a href="#exemplo">Ver exemplo</a> · <a href="#admin" style="font-weight:400">Painel do programa (secretaria)</a>`);
+  prepararEstado(ex);
+  $('#lnkPainel').setAttribute('href', ex ? '#exemplo-painel' : '#meu-painel');
+  $('#cardExemplo').classList.toggle('hidden', !ex);
+  $('#cardAviso').classList.toggle('hidden', ex);
+  ['#dNome','#dProg','#dVinc'].forEach(x=>$(x).disabled = ex);
+  ['#btnEnviar','#btnBackup','#lblRestaurar','#statusEnvio'].forEach(x=>$(x).classList.toggle('hidden', ex));
+  $('#btnBaixarXlsxDoc').textContent = ex ? 'Ver o exemplo em Excel' : 'Baixar minhas respostas (Excel)';
+  $('#dNome').value = estado.docente.nome || ''; $('#dProg').value = estado.docente.programa || ''; $('#dVinc').value = estado.docente.vinculo || ''; $('#dAno').value = estado.ano;
+  catAberta = null; editando = null;
+  renderCats(); $('#painelCat').classList.add('hidden'); atualizarStatusEnvio();
+}
+
+/* ---------- identificação ---------- */
+function initIdent(){
+  $('#tituloPag').innerHTML = esc(CONFIG.titulo) + (CONFIG.complemento ? ` <span class="compl">${esc(CONFIG.complemento)}</span>` : '');
+  document.title = [CONFIG.titulo, CONFIG.complemento].filter(Boolean).join(' ') + ' · PROPG/UFSC';
+  $('#subtituloPag').textContent = CONFIG.subtitulo;
+  $('#progName').textContent = [CONFIG.colegio, `Quadriênio ${CONFIG.quadrienio}`, CONFIG.prazo ? `Prazo: ${CONFIG.prazo}` : ''].filter(Boolean).join(' · ');
+  $('#propositoTxt').textContent = CONFIG.proposito || `Ela reúne, num só lugar, as atividades que os programas de pós-graduação do ${CONFIG.colegio} precisam todo ano para a Plataforma Sucupira da CAPES: ${CATEGORIAS.map(c=>c.titulo.toLowerCase()).join(', ')}.`;
+  document.querySelectorAll('.naoCadastrar').forEach(e=>e.textContent = NAO_CADASTRAR);
+  $('#listaFontes').innerHTML = FONTES.map(f=>`<li>${f}</li>`).join('');
+  const cont = CATEGORIAS.filter(c=>CONTINUAM.includes(c.id)).map(c=>c.titulo), novas = CATEGORIAS.filter(c=>!CONTINUAM.includes(c.id)).map(c=>c.titulo);
+  $('#tabContinuam').innerHTML = `<tr><th>Categoria</th><th>No ano novo</th></tr>` +
+    `<tr><td>${esc(cont.join(', '))}</td><td>Oferece trazer os itens de outros anos que valem no ano escolhido (começaram até o fim dele e não terminaram antes do início)</td></tr>` +
+    `<tr><td>${esc(novas.join(', '))}</td><td>Começam vazias</td></tr>`;
+  document.querySelectorAll('.destinoTxt').forEach(e=>e.textContent = destinoTxt());
+  $('#listaProgramas').innerHTML = CONFIG.programas.map(n=>`<option value="${esc(n)}">`).join('');
+  $('#dAno').innerHTML = CONFIG.anos.map(a=>`<option value="${a}">${a}</option>`).join('');
+  $('#dNome').addEventListener('input', e=>{ estado.docente.nome = e.target.value.trim(); e.target.classList.remove('invalid'); salvar(); });
+  $('#dProg').addEventListener('input', e=>{ estado.docente.programa = e.target.value.trim(); e.target.classList.remove('invalid'); salvar(); });
+  if(VINCULOS){
+    $('#boxVinc').classList.remove('hidden'); $('#boxProg').className = 'f-half';
+    $('#dVinc').innerHTML = '<option value="">Selecione…</option>' + VINCULOS.map(v=>`<option>${esc(v)}</option>`).join('');
+    $('#dVinc').addEventListener('change', e=>{ estado.docente.vinculo = e.target.value; e.target.classList.remove('invalid'); salvar(); });
+  }
+  $('#dAno').addEventListener('change', e=>trocarAno(+e.target.value));
+}
+
+/* ---------- categorias ---------- */
+function statusCat(c){
+  const n = (estado.itens[c.id]||[]).length;
+  if(n) return {cls:'b-ok', txt: n===1 ? '1 item' : `${n} itens`};
+  if(estado.nada[c.id]) return {cls:'b-nada', txt:'Sem atividades'};
+  return {cls:'b-pend', txt:'Pendente'};
+}
+function renderCats(){
+  let blocoAtual = null;
+  $('#cats').innerHTML = CATEGORIAS.map(c=>{ const s = statusCat(c);
+    const tit = c.bloco && c.bloco!==blocoAtual ? `<h3 class="bloco-tit">${esc(blocoAtual = c.bloco)}</h3>` : '';
+    return tit + `<button class="cat ${catAberta===c.id?'ativa':''}" data-cat="${c.id}"><span class="t">${esc(c.titulo)}</span><span><span class="badge ${s.cls}">${s.txt}</span></span></button>`;
+  }).join('');
+  const resp = CATEGORIAS.filter(c=>statusCat(c).cls!=='b-pend').length;
+  $('#progresso').textContent = `${resp} de ${CATEGORIAS.length} categorias respondidas`;
+  document.querySelectorAll('.cat').forEach(b=>b.onclick=()=>abrirCat(b.dataset.cat));
+}
+function abrirCat(id){ catAberta = id; editando = null; renderCats(); renderPainel(); $('#painelCat').scrollIntoView({behavior:'smooth', block:'start'}); }
+function resumoItem(c,it){
+  const [a,...r] = c.resumo;
+  const val = k => { const f=c.campos.find(x=>x.id===k); return f ? textoCampo(f, it[k]) : it[k]; };
+  return {tt: val(a) || '(sem título)', meta: r.map(val).filter(Boolean).join(' · ')};
+}
+function renderPainel(){
+  const c = CATEGORIAS.find(x=>x.id===catAberta); if(!c) return;
+  const itens = estado.itens[c.id] || [];
+  const p = $('#painelCat'); p.classList.remove('hidden');
+  const vig = CONTINUAM.includes(c.id) ? (vigentesDeOutrosAnos(estado.ano, c.id)[c.id] || []) : [];
+  p.innerHTML = `
+    <h2>${esc(c.titulo)}</h2>
+    <p class="sub">${esc(c.desc)}</p>
+    ${c.hint?`<div class="hint">${c.hint}</div>`:''}
+    ${vig.length ? `<div class="msg info row" style="justify-content:space-between"><span>Há <b>${vig.length} item(ns)</b> cadastrados em ${anosDe(vig)} que também valem em ${estado.ano} pelas datas: ${esc(vig.map(x=>resumoItem(c,x.it).tt).join('; '))}.</span><button type="button" id="btnTrazer">Trazer para ${estado.ano}</button></div>` : ''}
+    ${itens.length ? '' : `<label class="nada"><input type="checkbox" id="chkNada" ${estado.nada[c.id]?'checked':''}> Não tive atividades nesta categoria em ${estado.ano}</label>`}
+    <div id="listaItens">${itens.map(it=>{ const r=resumoItem(c,it); return `
+      <div class="item"><div class="txt"><div class="tt">${esc(r.tt)}</div><div class="meta">${esc(r.meta)}</div></div>
+        <button class="ghost" data-ed="${it._id}">Editar</button>
+        <button class="ghost" data-dup="${it._id}">Duplicar</button>
+        <button class="ghost" style="color:var(--err)" data-rm="${it._id}">Remover</button></div>`; }).join('')}</div>
+    <div id="formArea"></div>
+    <div class="row" style="margin-top:10px" id="rowAdd"><button id="btnNovo">+ Adicionar ${itens.length?'outro ':''}item</button></div>`;
+  const chk = $('#chkNada'); if(chk) chk.onchange = e=>{ estado.nada[c.id]=e.target.checked; salvar(); renderCats(); renderPainel(); };
+  $('#btnNovo').onclick = ()=>abrirForm(c, null);
+  if($('#btnTrazer')) $('#btnTrazer').onclick = ()=>{ trazerVigentes({[c.id]:vig}); salvar(); renderCats(); renderPainel(); };
+  p.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>abrirForm(c, b.dataset.ed));
+  p.querySelectorAll('[data-dup]').forEach(b=>b.onclick=()=>{
+    const o = itens.find(i=>i._id===b.dataset.dup); const n = JSON.parse(JSON.stringify(o)); n._id = uid();
+    itens.splice(itens.indexOf(o)+1, 0, n); salvar(); renderCats(); renderPainel(); abrirForm(c, n._id);
+  });
+  p.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{
+    if(!await confirmar('Remover item', 'Este item será removido das suas respostas.', 'Remover')) return;
+    estado.itens[c.id] = itens.filter(i=>i._id!==b.dataset.rm); salvar(); renderCats(); renderPainel();
+  });
+  if(!itens.length && !estado.nada[c.id] && !vig.length) abrirForm(c, null);
+}
+
+/* ---------- campo "pessoas" (nome + ORCID, vários) ---------- */
+const RE_ORCID = /(\d{4}-?\d{4}-?\d{4}-?\d{3}[\dXx])/;
+function normOrcid(o){ const m = RE_ORCID.exec(String(o||'')); if(!m) return String(o||'').trim(); return m[1].replace(/-/g,'').toUpperCase().replace(/(.{4})(?=.)/g,'$1-'); }
+function listaPessoas(v){
+  if(Array.isArray(v)) return v.filter(x=>x && (x.nome||x.orcid));
+  if(!v) return [];
+  return String(v).split(/;|\n/).map(t=>t.trim()).filter(Boolean).map(t=>{
+    const m = RE_ORCID.exec(t);
+    const nome = (m ? t.replace(/https?:\/\/orcid\.org\/?/i,'').replace(m[1],'') : t).replace(/\(?\s*orcid\s*:?\s*\)?/ig,'').replace(/[\s–—,:-]*\(\s*\)\s*$/,'').replace(/[\s–—,:-]+$/,'').trim();
+    return m ? {nome, orcid: normOrcid(m[1])} : {nome};
+  });
+}
+function textoPessoas(v){ return listaPessoas(v).map(x=>x.nome + (x.orcid ? ` (ORCID ${x.orcid})` : '')).join('; '); }
+function linhaPessoa(x){
+  return `<div class="p-lin"><input type="text" data-nome placeholder="Nome (instituição)" value="${esc(x.nome||'')}" aria-label="Nome do professor externo">
+    <input type="text" data-orcid placeholder="ORCID 0000-0000-0000-0000" value="${esc(x.orcid||'')}" aria-label="ORCID">
+    <button type="button" class="ghost" data-rmp aria-label="Remover professor">✕</button></div>`;
+}
+function textoCampo(f, v){ if(f.tipo==='date') return fmtData(v); if(f.tipo==='pessoas') return textoPessoas(v); if(Array.isArray(v)) return v.join('; '); return v ?? ''; }
+/* opções de uma lista: simples (opcoes) ou agrupada (grupos: {Grupo:[...]}) */
+const opcoesDe = f => f.grupos ? Object.values(f.grupos).flat() : (f.opcoes || []);
+const listaMulti = v => Array.isArray(v) ? v : String(v||'').split(/\s*[;|]\s*/).filter(Boolean);
+const contarPalavras = t => (String(t||'').trim().match(/\S+/g) || []).length;
+function inputCampo(f, v){
+  const id = `f_${f.id}`, val = esc(v ?? '');
+  switch(f.tipo){
+    case 'textarea': return `<textarea id="${id}"${f.maxPal?` data-maxpal="${f.maxPal}"`:''}>${val}</textarea>${f.maxPal?`<span class="help" data-cont="${id}"></span>`:''}`;
+    case 'radio': return `<div id="${id}" class="seg" role="radiogroup" aria-label="${esc(f.label)}">${f.opcoes.map(o=>`<label><input type="radio" name="${id}" value="${esc(o)}" ${o===v?'checked':''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+    case 'select': {
+      const op = o => `<option ${o===v?'selected':''}>${esc(o)}</option>`;
+      return `<select id="${id}"><option value="">Selecione…</option>${f.grupos
+        ? Object.entries(f.grupos).map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(op).join('')}</optgroup>`).join('')
+        : f.opcoes.map(op).join('')}</select>`; }
+    case 'multi': { const sel = listaMulti(v);
+      return `<div id="${id}" class="multi" role="group" aria-label="${esc(f.label)}">${f.opcoes.map(o=>`<label><input type="checkbox" value="${esc(o)}" ${sel.includes(o)?'checked':''}>${esc(o)}</label>`).join('')}</div>`; }
+    case 'year': return `<select id="${id}"><option value="">—</option>${CONFIG.anos.map(a=>`<option ${String(a)===String(v??'')?'selected':''}>${a}</option>`).join('')}</select>`;
+    case 'number': return `<input id="${id}" type="number" step="${f.passo||'1'}" min="0" value="${val}">`;
+    case 'date': return `<input id="${id}" type="date" value="${val}">`;
+    case 'pessoas': { const ls = listaPessoas(v); return `<div id="${id}" class="pessoas"><div data-linhas>${(ls.length?ls:[{}]).map(linhaPessoa).join('')}</div><button type="button" class="sec" data-addp>+ Adicionar professor externo</button></div>`; }
+    default: return `<input id="${id}" type="text" value="${val}">`;
+  }
+}
+function abrirForm(c, id){
+  editando = id;
+  const base = id ? {...estado.itens[c.id].find(i=>i._id===id)} : {};
+  if(!id) c.campos.forEach(f=>{ if(f.tipo==='year') base[f.id]=estado.ano; });
+  $('#rowAdd').classList.add('hidden');
+  $('#formArea').innerHTML = `<div class="formbox">
+    <h3 style="margin-bottom:12px">${id?'Editar item':'Novo item'}</h3>
+    <div class="grid">${c.campos.map(f=>`<div class="f-${f.larg||'full'}">
+      <label for="f_${f.id}">${esc(f.label)} ${f.obrig?'<span class="req">*</span>':''}${f.ajuda?`<span class="help">${esc(f.ajuda)}</span>`:''}</label>
+      ${inputCampo(f, base[f.id])}</div>`).join('')}</div>
+    <div id="formErro"></div>
+    <div class="row" style="margin-top:14px"><button id="btnSalvarItem">${id?'Salvar alterações':'Adicionar item'}</button>
+      <button class="sec" id="btnCancelarItem">Cancelar</button></div></div>`;
+  $('#btnCancelarItem').onclick = ()=>{ editando=null; $('#formArea').innerHTML=''; $('#rowAdd').classList.remove('hidden'); };
+  $('#btnSalvarItem').onclick = ()=>salvarItem(c);
+  $('#formArea').addEventListener('change', e=>e.target.closest('.invalid')?.classList.remove('invalid'));
+  $('#formArea').querySelectorAll('.pessoas').forEach(box=>{
+    const lin = box.querySelector('[data-linhas]');
+    box.querySelector('[data-addp]').onclick = ()=>{ lin.insertAdjacentHTML('beforeend', linhaPessoa({})); lin.lastElementChild.querySelector('input').focus(); };
+    box.addEventListener('click', e=>{ const b = e.target.closest('[data-rmp]'); if(!b) return;
+      if(lin.children.length>1) b.parentElement.remove(); else b.parentElement.querySelectorAll('input').forEach(i=>i.value=''); });
+  });
+  $('#formArea').querySelectorAll('[data-maxpal]').forEach(ta=>{
+    const out = $(`[data-cont="${ta.id}"]`), max = +ta.dataset.maxpal;
+    const at = ()=>{ const n = contarPalavras(ta.value); out.textContent = `${n} de ${max} palavras`; out.style.color = n>max ? 'var(--err)' : ''; };
+    ta.addEventListener('input', at); at();
+  });
+  const first = $('#formArea').querySelector('input,select,textarea'); if(first && id) first.focus();
+}
+const ORCID_OK = o => /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(o);
+function salvarItem(c){
+  const novo = {}, faltando = [];
+  c.campos.forEach(f=>{
+    const el = $(`#f_${f.id}`);
+    if(f.tipo==='pessoas'){
+      const ls = [...el.querySelectorAll('.p-lin')].map(l=>({nome:l.querySelector('[data-nome]').value.trim(), orcid:normOrcid(l.querySelector('[data-orcid]').value)}))
+        .filter(x=>x.nome||x.orcid).map(x=>x.orcid ? x : {nome:x.nome});
+      ls.forEach((x,i)=>{ if(!x.nome) faltando.push(`nome do professor externo ${i+1}`);
+        if(x.orcid && !ORCID_OK(x.orcid)) faltando.push(`ORCID válido do professor externo ${i+1} (formato 0000-0000-0000-0000)`); });
+      el.classList.toggle('invalid', ls.some(x=>!x.nome || (x.orcid && !ORCID_OK(x.orcid))));
+      if(ls.length) novo[f.id] = ls; else if(f.obrig) faltando.push(f.label);
+      return;
+    }
+    if(f.tipo==='multi'){
+      const l = [...el.querySelectorAll('input:checked')].map(x=>x.value);
+      el.classList.toggle('invalid', !!f.obrig && !l.length);
+      if(l.length) novo[f.id] = l; else if(f.obrig) faltando.push(f.label);
+      return;
+    }
+    let v = f.tipo==='radio' ? (el.querySelector('input:checked')?.value || '') : el.value.trim();
+    if((f.tipo==='number'||f.tipo==='year') && v!=='') v = Number(v);
+    el.classList.toggle('invalid', !!f.obrig && v==='');
+    if(f.obrig && v==='') faltando.push(f.label);
+    if(f.maxPal && contarPalavras(v) > f.maxPal){ el.classList.add('invalid'); faltando.push(`${f.label} com no máximo ${f.maxPal} palavras`); }
+    if(v!=='') novo[f.id] = v;
+  });
+  if(novo.inicio && novo.fim && novo.fim < novo.inicio){ $('#formErro').innerHTML = `<div class="msg err">A data de fim é anterior à de início.</div>`; return; }
+  if(faltando.length){ $('#formErro').innerHTML = `<div class="msg err">Preencha: ${faltando.map(esc).join(', ')}.</div>`; return; }
+  const lista = estado.itens[c.id] ||= [];
+  if(editando){ const i = lista.findIndex(x=>x._id===editando); lista[i] = {_id:editando, ...novo}; }
+  else lista.push({_id:uid(), ...novo});
+  estado.nada[c.id] = false; editando = null; salvar(); renderCats(); renderPainel();
+  $('#formArea').innerHTML=''; $('#rowAdd').classList.remove('hidden');
+}
+
+/* ---------- diálogo ---------- */
+function confirmar(titulo, html, okTxt='OK', cancelar=true){
+  return new Promise(res=>{
+    const d = $('#dlg'); $('#dlgTitulo').textContent = titulo; $('#dlgCorpo').innerHTML = html;
+    $('#dlgOk').textContent = okTxt; $('#dlgCancelar').classList.toggle('hidden', !cancelar);
+    const fim = v => { d.close(); res(v); };
+    $('#dlgOk').onclick = ()=>fim(true); $('#dlgCancelar').onclick = ()=>fim(false);
+    d.oncancel = e=>{ e.preventDefault(); fim(false); };
+    if(d.showModal) d.showModal(); else res(true);
+  });
+}
+
+/* ---------- arquivo para envio ---------- */
+function pacote(){
+  return { formato:FORMATO, versao:1, area:CONFIG.area,
+    docente:{nome:estado.docente.nome, programa:estado.docente.programa||'', ...(VINCULOS ? {vinculo:estado.docente.vinculo||''} : {})}, ano:estado.ano, enviadoEm:new Date().toISOString(),
+    nada: Object.fromEntries(CATEGORIAS.map(c=>[c.id, !!estado.nada[c.id] && !(estado.itens[c.id]||[]).length])),
+    itens: Object.fromEntries(CATEGORIAS.map(c=>[c.id, (estado.itens[c.id]||[])])) };
+}
+function nomeArquivo(ext){ return `coleta-${CONFIG.area}-${estado.ano}-${slug(estado.docente.nome)||'docente'}.${ext}`; }
+function baixar(nome, conteudo, tipo){
+  const blob = conteudo instanceof Blob ? conteudo : new Blob([conteudo], {type:tipo});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function atualizarStatusEnvio(){
+  if(!estado || modo!=='docente') return;
+  $('#statusEnvio').textContent = estado.enviadoEm
+    ? `${estado.ano}: arquivo gerado em ${new Date(estado.enviadoEm).toLocaleString('pt-BR')}` + (estado.alteradoEm>estado.enviadoEm ? ' · há alterações depois disso' : '')
+    : `${estado.ano}: arquivo ainda não gerado`;
+}
+async function enviar(){
+  const faltaId = [];
+  if(!estado.docente.nome){ $('#dNome').classList.add('invalid'); faltaId.push('seu nome'); }
+  if(!estado.docente.programa){ $('#dProg').classList.add('invalid'); faltaId.push('o programa'); }
+  if(VINCULOS && !estado.docente.vinculo){ $('#dVinc').classList.add('invalid'); faltaId.push('o vínculo com o programa'); }
+  if(faltaId.length){ window.scrollTo({top:0,behavior:'smooth'}); await confirmar('Falta a identificação', `<p>Preencha ${faltaId.join(' e ')} no item 1 antes de gerar o arquivo.</p>`, 'OK', false); return; }
+  const pend = CATEGORIAS.filter(c=>statusCat(c).cls==='b-pend');
+  if(pend.length && !await confirmar('Há categorias pendentes',
+     `<p>Você ainda não respondeu: <b>${pend.map(c=>esc(c.titulo)).join(', ')}</b>.</p><p>Para cada uma, cadastre itens ou marque “Não tive atividades”. Deseja gerar o arquivo mesmo assim? Você poderá completar e gerar de novo depois.</p>`, 'Gerar assim mesmo')) return;
+  const p = pacote();
+  baixar(nomeArquivo('json'), JSON.stringify(p, null, 2), 'application/json');
+  estado.enviadoEm = p.enviadoEm; estado.alteradoEm = p.enviadoEm; store.set(LS_KEY, estado); atualizarStatusEnvio();
+  const assunto = `Coleta Sucupira ${p.ano} – ${p.docente.nome} – ${p.docente.programa}`;
+  const corpo = `Olá,\n\nSegue em anexo o arquivo da coleta Sucupira do ano-base ${p.ano} (${nomeArquivo('json')}).\n\nAtenciosamente,\n${p.docente.nome}`;
+  const enc = encodeURIComponent, para = CONFIG.emailDestino;
+  const mailto = `mailto:${para}?subject=${enc(assunto)}&body=${enc(corpo)}`;
+  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(para)}&su=${enc(assunto)}&body=${enc(corpo)}`;
+  const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${enc(para)}&subject=${enc(assunto)}&body=${enc(corpo)}`;
+  await confirmar('Arquivo gerado', `<p>O arquivo <code>${esc(nomeArquivo('json'))}</code> foi baixado (pasta Downloads).</p>
+    <p><b>Último passo:</b> envie esse arquivo para <b>${esc(destinoTxt())}</b>.</p>
+    <p class="sub" style="margin-bottom:6px">Abrir o e-mail já preenchido em:</p>
+    <div class="row" style="margin-bottom:10px">
+      <a href="${gmail}" target="_blank" rel="noopener"><button type="button">Gmail</button></a>
+      <a href="${outlook}" target="_blank" rel="noopener"><button type="button" class="sec">Outlook</button></a>
+      <a href="${mailto}"><button type="button" class="sec">Programa de e-mail do computador</button></a>
+    </div>
+    <p class="sub">Depois, é só <b>anexar o arquivo</b> baixado (o navegador não anexa sozinho) e enviar.</p>
+    <p class="sub">Se precisar corrigir algo depois, edite aqui e gere um novo arquivo: o mais recente substitui o anterior.</p>`, 'Fechar', false);
+}
+
+/* ---------- Excel ---------- */
+const abaCat = c => (c.aba || c.titulo).slice(0,31);
+function linhasCategoria(c, pacotes){
+  const cab = ['Docente','Programa','Ano-base', ...c.campos.map(f=>f.label)];
+  const linhas = [];
+  pacotes.forEach(p=>(p.itens[c.id]||[]).forEach(it=>linhas.push([p.docente.nome, p.docente.programa||'', p.ano, ...c.campos.map(f=>textoCampo(f, it[f.id]))])));
+  return [cab, ...linhas];
+}
+function exigirXlsx(){ if(typeof XLSX==='undefined') throw new Error('A biblioteca de Excel não carregou (sem internet?). Use a cópia .json.'); }
+function montarXlsx(pacotes, comStatus){
+  exigirXlsx();
+  const wb = XLSX.utils.book_new();
+  if(comStatus){
+    const cab = ['Docente','Programa informado', ...(VINCULOS?['Vínculo']:[]), 'Ano-base','Arquivo gerado em', ...CATEGORIAS.map(c=>c.titulo)];
+    const rows = pacotes.map(p=>[p.docente.nome, p.docente.programa||'', ...(VINCULOS?[p.docente.vinculo||'']:[]), p.ano, new Date(p.enviadoEm).toLocaleString('pt-BR'),
+      ...CATEGORIAS.map(c=>{ const n=(p.itens[c.id]||[]).length; return n ? n : (p.nada&&p.nada[c.id] ? 'sem atividades' : 'não respondeu'); })]);
+    const ws = XLSX.utils.aoa_to_sheet([cab, ...rows]); ws['!cols']=cab.map((_,i)=>({wch:i<2?34:14}));
+    XLSX.utils.book_append_sheet(wb, ws, 'Situação');
+  }
+  CATEGORIAS.forEach(c=>{
+    const aoa = comStatus ? linhasUnidas(c, pacotes) : linhasCategoria(c, pacotes);
+    if(!comStatus && aoa.length===1) return;
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = aoa[0].map(h=>({wch: Math.min(48, Math.max(12, h.length+2))}));
+    ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(aoa.length-1,0), c:aoa[0].length-1}})};
+    XLSX.utils.book_append_sheet(wb, ws, abaCat(c));
+  });
+  if(comStatus) abaInternacional(wb, pacotes);
+  if(!wb.SheetNames.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Sem itens cadastrados']]), 'Vazio');
+  return wb;
+}
+
+/* ---------- união de atividades coletivas (consolidação) ---------- */
+const palavras = t => new Set(norm(t).split(' ').filter(w=>w.length>2));
+function parecidos(a, b){
+  const x = norm(a), y = norm(b); if(!x || !y || x===y) return false;
+  if(Math.min(x.length, y.length) >= 12 && (x.includes(y) || y.includes(x))) return true;
+  const A = palavras(a), B = palavras(b); if(!A.size || !B.size) return false;
+  const inter = [...A].filter(w=>B.has(w)).length; return inter / (A.size + B.size - inter) >= 0.6;
+}
+const ehPrincipal = papel => /^(coordenador|autor|orientador|primeiro|respons|organiza|premiad)/i.test(papel||'');
+function atividadesUnidas(ps, c){
+  const col = COLETIVAS.includes(c.id), k0 = c.resumo[0], grupos = new Map(), lista = [];
+  ps.forEach(p=>(p.itens[c.id]||[]).forEach(it=>{
+    const k = col ? [p.ano, norm(it[k0]), it.inicio||''].join('|') : uid();
+    let g = grupos.get(k);
+    if(!g){ g = {it, programa:progDe(p), ano:p.ano, docentes:[], conferir:''}; grupos.set(k, g); lista.push(g); }
+    else if(ehPrincipal(it.papel) && !ehPrincipal(g.it.papel)) g.it = it;   // vale a versão de quem coordena
+    if(!g.docentes.some(d=>norm(d.nome)===norm(p.docente.nome))) g.docentes.push({nome:p.docente.nome, papel:it.papel||''});
+  }));
+  if(col) lista.forEach((g,i)=>lista.forEach((h,j)=>{
+    if(i!==j && g.ano===h.ano && parecidos(g.it[k0], h.it[k0]))
+      g.conferir = `possível repetição de “${h.it[k0]}” (${h.docentes.map(d=>d.nome).join('; ')})`;
+  }));
+  lista.forEach(g=>g.docentes.sort((a,b)=>ehPrincipal(b.papel)-ehPrincipal(a.papel)));
+  return lista;
+}
+const docentesTxt = g => g.docentes.map(d=>d.nome + (d.papel ? ` (${PAPEL_CURTO[d.papel] || d.papel})` : '')).join('; ');
+function linhasUnidas(c, pacotes){
+  const campos = c.campos.filter(f=>f.id!=='papel'), col = COLETIVAS.includes(c.id);
+  const cab = ['Docentes', 'Ano-base', ...campos.map(f=>f.label), ...(col ? ['Registros', 'Conferir'] : [])];
+  return [cab, ...atividadesUnidas(pacotes, c).map(g=>[docentesTxt(g), g.ano, ...campos.map(f=>textoCampo(f, g.it[f.id])),
+    ...(col ? [g.docentes.length, g.conferir] : [])])];
+}
+
+/* ---------- barra do docente ---------- */
+function validarPacote(p){
+  if(!p || p.formato!==FORMATO || !p.docente || !p.itens) throw new Error('Este arquivo não foi gerado por este sistema.');
+  if(p.area && p.area!==CONFIG.area) throw new Error(`Este arquivo é de outra área (${p.area}).`);
+}
+function initBarra(){
+  $('#btnEnviar').onclick = enviar;
+  $('#btnBackup').onclick = ()=> baixar(nomeArquivo('json'), JSON.stringify(pacote(), null, 2), 'application/json');
+  $('#btnBaixarXlsxDoc').onclick = async ()=>{
+    try{ XLSX.writeFile(montarXlsx([pacote()], false), nomeArquivo('xlsx')); }
+    catch(e){ await confirmar('Erro', esc(e.message), 'OK', false); }
+  };
+  $('#arquivoRestaurar').onchange = async e=>{
+    const f = e.target.files[0]; e.target.value=''; if(!f) return;
+    try{
+      const p = JSON.parse(await f.text()); validarPacote(p);
+      if(!await confirmar('Abrir cópia', `<p>Carregar a cópia de <b>${esc(p.docente.nome)} – ${p.ano}</b>? Ela substitui o que estiver preenchido para ${p.ano} neste navegador; os outros anos não mudam.</p>`, 'Carregar')) return;
+      estado.docente = {nome:p.docente.nome||'', programa:p.docente.programa||'', vinculo:p.docente.vinculo||''}; estado.ano = p.ano;
+      estado.porAno[p.ano] = {itens:p.itens, nada:p.nada||{}, enviadoEm:null, alteradoEm:null};
+      salvar(); rotear();
+    }catch(err){ await confirmar('Arquivo inválido', esc(err.message), 'OK', false); }
+  };
+}
+
+/* =====================================================================
+   PAINEL DE CONSOLIDAÇÃO
+   ===================================================================== */
+let admin = null, filtrosProntos = false;
+const progDe = p => p.docente.programa || '(programa não informado)';
+function chavePacote(p){ return `${norm(p.docente.nome)}|${p.ano}`; }
+const nomeProg = () => (admin && admin.programa) || '';
+function iniciarAdmin(){
+  $('#btnSair').classList.toggle('hidden', !CONFIG.senhaHash);
+  admin = store.get(LS_ADMIN) || {pacotes:{}};
+  if(!filtrosProntos){
+    $('#filtroAno').innerHTML = `<option value="">Todos</option>` + CONFIG.anos.map(a=>`<option ${a===CONFIG.anoPadrao?'selected':''}>${a}</option>`).join('');
+    filtrosProntos = true;
+  }
+  renderAdmin();
+}
+function adicionarPacotes(lista){
+  let novos=0, subst=0, ign=0;
+  lista.forEach(p=>{
+    const k = chavePacote(p), atual = admin.pacotes[k];
+    if(!atual){ admin.pacotes[k]=p; novos++; }
+    else if(p.enviadoEm >= atual.enviadoEm){ admin.pacotes[k]=p; subst++; }
+    else ign++;
+  });
+  store.set(LS_ADMIN, admin);
+  return `${novos} novo(s), ${subst} atualizado(s)` + (ign?`, ${ign} ignorado(s) por ser(em) mais antigo(s)`:'');
+}
+function pacotesFiltrados(semAno){
+  const ano = semAno ? '' : $('#filtroAno').value;
+  return Object.values(admin.pacotes).filter(p=>!ano || String(p.ano)===ano)
+    .sort((a,b)=>a.docente.nome.localeCompare(b.docente.nome,'pt') || a.ano-b.ano);
+}
+/* Programa do painel: o que a secretaria digitou ou, se vazio, o mais citado nos arquivos */
+function programaSugerido(){
+  const cont = new Map(); Object.values(admin.pacotes).forEach(p=>{ if(p.docente.programa) cont.set(p.docente.programa, (cont.get(p.docente.programa)||0)+1); });
+  return [...cont.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0] || '';
+}
+function renderAdmin(){
+  if(!admin.programa && programaSugerido()){ admin.programa = programaSugerido(); store.set(LS_ADMIN, admin); }
+  if(document.activeElement!==$('#nomePrograma')) $('#nomePrograma').value = admin.programa || '';
+  renderDashboard();
+  const ps = pacotesFiltrados();
+  if(!ps.length){ $('#tabelaStatus').innerHTML = '<p class="sub" style="padding:14px">Nenhuma resposta carregada para esta seleção.</p>'; return; }
+  const tot = CATEGORIAS.map(c=>ps.reduce((s,p)=>s+(p.itens[c.id]||[]).length,0));
+  $('#tabelaStatus').innerHTML = `<table><thead><tr><th>Docente</th><th>Programa informado</th>${VINCULOS?'<th>Vínculo</th>':''}<th>Ano</th><th>Gerado em</th>${CATEGORIAS.map(c=>`<th>${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>
+    ${ps.map(p=>`<tr><td>${esc(p.docente.nome)}</td><td>${esc(progDe(p))}</td>${VINCULOS?`<td>${esc(p.docente.vinculo||'')}</td>`:''}<td>${p.ano}</td><td>${new Date(p.enviadoEm).toLocaleDateString('pt-BR')}</td>
+      ${CATEGORIAS.map(c=>{ const n=(p.itens[c.id]||[]).length; return `<td class="n">${n?`✔ ${n}`:(p.nada&&p.nada[c.id]?'—':'')}</td>`; }).join('')}</tr>`).join('')}
+    <tr><th>Total</th><th></th>${VINCULOS?'<th></th>':''}<th></th><th>${ps.length} resp.</th>${tot.map(t=>`<th class="n">${t}</th>`).join('')}</tr></tbody></table>`;
+}
+function msgAdmin(t, cls='info'){ $('#adminMsg').innerHTML = `<div class="msg ${cls}">${esc(t)}</div>`; }
+
+/* ---------- indicadores ---------- */
+/* Texto da janelinha: título + lista de itens (no máximo 10; o resto vira "e mais N") */
+function listaTip(titulo, itens, max=10){
+  const l = itens.filter(Boolean);
+  if(!l.length) return titulo;
+  const mais = l.length > max ? `\n… e mais ${l.length-max}` : '';
+  return `${titulo}\n` + l.slice(0,max).map(x=>`• ${x}`).join('\n') + mais;
+}
+const nomeItem = (c, it) => resumoItem(c, it).tt;
+function kpi(rotulo, valor, detalhe){ return `<div class="kpi"><div class="kpi-r">${esc(rotulo)}</div><div class="kpi-v">${valor}</div><div class="kpi-d">${detalhe||'&nbsp;'}</div></div>`; }
+function barras(linhas, vazio){
+  if(!linhas.length) return `<p class="sub">${vazio}</p>`;
+  const max = Math.max(...linhas.map(l=>l.v), 1);
+  return `<div class="dash-bars">${linhas.map(l=>`<div class="dash-row"><div class="dash-lab" title="${esc(l.r)}">${esc(l.r)}</div>
+    <div class="dash-track">${l.v ? `<span class="dash-seg" style="width:${l.v/max*100}%" data-tip="${esc(l.tip || `${l.r}: ${l.v}`)}"></span>` : ''}</div>
+    <div class="dash-tot">${l.v}</div></div>`).join('')}</div>`;
+}
+function renderDashboard(){
+  const el = $('#dashCorpo'); if(!el) return;
+  const ps = pacotesFiltrados();
+  const unidas = CATEGORIAS.map(c=>atividadesUnidas(ps, c));
+  const porCat = CATEGORIAS.map((c,i)=>{ const it = unidas[i].map(g=>`${nomeItem(c,g.it)} — ${docentesTxt(g)}`);
+    return {r:c.titulo, v:it.length, tip:listaTip(`${c.titulo}: ${it.length}`, it)}; });
+  const total = porCat.reduce((s,x)=>s+x.v,0);
+  const registros = ps.reduce((s,p)=>s+CATEGORIAS.reduce((t,c)=>t+(p.itens[c.id]||[]).length,0),0);
+  const conferir = unidas.flat().filter(g=>g.conferir).length;
+  const completos = ps.filter(p=>CATEGORIAS.every(c=>(p.itens[c.id]||[]).length || (p.nada&&p.nada[c.id]))).length;
+  const mapaDoc = new Map();
+  ps.forEach(p=>{ const g = mapaDoc.get(p.docente.nome) || []; CATEGORIAS.forEach(c=>(p.itens[c.id]||[]).forEach(it=>g.push(`${c.titulo}: ${nomeItem(c,it)}`))); mapaDoc.set(p.docente.nome, g); });
+  const porDoc = [...mapaDoc.entries()].map(([r,l])=>({r, v:l.length, tip:listaTip(`${r}: ${l.length} atividade(s)`, l)})).sort((a,b)=>b.v-a.v || a.r.localeCompare(b.r,'pt'));
+  const docentes = new Set(ps.map(p=>norm(p.docente.nome))).size;
+  el.innerHTML = `<div class="kpis">
+    ${kpi('Docentes que responderam', docentes, VINCULOS ? VINCULOS.map(v=>`${ps.filter(p=>p.docente.vinculo===v).length} ${v.toLowerCase()}`).join(' · ') : `${completos} arquivo(s) com todas as categorias respondidas`)}
+    ${kpi('Categorias sem atividades', porCat.filter(x=>!x.v).length, `de ${CATEGORIAS.length} categorias`)}
+    ${kpi('Atividades do programa', total, `${registros} registro(s) dos docentes · ${registros-total} repetição(ões) unida(s)`)}
+    ${kpi('Títulos parecidos', conferir, conferir ? 'atividades com título parecido, não unidas; veja a coluna Conferir do Excel (opcional)' : 'nada para conferir')}
+  </div>
+  <div class="dash-grid">
+    <div class="dash-box"><h3>Atividades por categoria</h3>${barras(porCat, 'Importe as respostas para ver este gráfico.')}</div>
+    <div class="dash-box"><h3>Atividades por docente</h3><p class="sub" style="margin:0 0 8px">Registros de cada docente; uma atividade coletiva conta para cada participante.</p>${barras(porDoc, 'Importe as respostas para ver este gráfico.')}</div>
+  </div>`;
+  renderEvolucao();
+  renderInternacional();
+}
+function miniAnos(titulo, valores, o={}){
+  const max = Math.max(1, ...valores.filter(x=>x!==null)), H = o.H || 80, fmt = o.fmt || (v=>v);
+  return `<div class="evo-box"><h4>${esc(titulo)}</h4>
+    <div class="evo-plot">${CONFIG.anos.map((a,i)=>{ const v = valores[i];
+      if(v===null) return `<div class="evo-col"><div class="evo-val evo-nd">—</div><div class="evo-bar" style="height:${H}px"></div></div>`;
+      return `<div class="evo-col"><div class="evo-val">${esc(fmt(v))}</div><div class="evo-bar" style="height:${H}px">${v?`<span class="evo-seg" style="height:${v/max*H}px" data-tip="${esc((o.tips && o.tips[i]) || `${a}: ${fmt(v)}`)}"></span>`:''}</div></div>`; }).join('')}</div>
+    <div class="evo-anos">${CONFIG.anos.map(a=>`<span class="${a===o.sel?'sel':''}">${a}</span>`).join('')}</div></div>`;
+}
+function renderEvolucao(){
+  const el = $('#dashEvo'); if(!el) return;
+  const ps = pacotesFiltrados(true);
+  const anosCom = CONFIG.anos.filter(a=>ps.some(p=>p.ano===a));
+  if(anosCom.length < 2){ el.innerHTML = `<p class="sub">A evolução aparece quando houver respostas de pelo menos 2 anos do quadriênio (hoje: ${anosCom.join(', ') || 'nenhum'}).</p>`; return; }
+  const serie = f => CONFIG.anos.map(a=>{ const l = ps.filter(p=>p.ano===a); return l.length ? f(l) : null; });
+  const tipsAno = f => CONFIG.anos.map(a=>{ const l = ps.filter(p=>p.ano===a); return l.length ? f(l, a) : ''; });
+  el.innerHTML = `<div class="evo-grid">
+    ${miniAnos('Respostas recebidas', serie(l=>l.length), {tips: tipsAno((l,a)=>listaTip(`${a}: ${l.length} resposta(s)`, l.map(p=>p.docente.nome)))})}
+    ${CATEGORIAS.map(c=>miniAnos(c.titulo, serie(l=>atividadesUnidas(l,c).length),
+      {tips: tipsAno((l,a)=>{ const it = atividadesUnidas(l,c).map(g=>`${nomeItem(c,g.it)} — ${docentesTxt(g)}`); return listaTip(`${c.titulo} em ${a}: ${it.length}`, it); })})).join('')}
+  </div><p class="sub" style="margin-top:6px">“—” = ano sem respostas importadas. Cada gráfico tem sua própria escala.</p>`;
+}
+/* ---------- internacionalização (áreas que definem INTERNACIONALIZACAO) ---------- */
+function atividadesInternacionais(ps){
+  if(typeof INTERNACIONALIZACAO==='undefined') return null;
+  const lista = [];
+  CATEGORIAS.forEach(c=>atividadesUnidas(ps, c).forEach(g=>{
+    let tipos = INTERNACIONALIZACAO.classificar(c.id, g.it); if(!tipos) return;
+    if(!Array.isArray(tipos)) tipos = [tipos];
+    tipos.forEach(tipo=>{ const dim = Object.keys(INTERNACIONALIZACAO.dimensoes).find(d=>INTERNACIONALIZACAO.dimensoes[d].includes(tipo)) || 'Outros';
+      lista.push({dim, tipo, c, g, pais: INTERNACIONALIZACAO.pais(g.it)}); });
+  }));
+  return lista;
+}
+function renderInternacional(){
+  const card = $('#cardIntl'); if(!card) return;
+  const ps = pacotesFiltrados(), lista = atividadesInternacionais(ps);
+  card.classList.toggle('hidden', !lista);
+  if(!lista) return;
+  $('#intlTitulo').textContent = INTERNACIONALIZACAO.titulo || 'Internacionalização';
+  const itemTxt = x => `${nomeItem(x.c, x.g.it)}${x.pais ? ' ('+x.pais+')' : ''} — ${docentesTxt(x.g)} [${x.c.titulo}]`;
+  const paises = new Set(lista.map(x=>x.pais).filter(Boolean));
+  let h = `<div class="kpis">${Object.keys(INTERNACIONALIZACAO.dimensoes).map(d=>{ const l = lista.filter(x=>x.dim===d);
+    return kpi(d, l.length, `${new Set(l.map(x=>x.tipo)).size} de ${INTERNACIONALIZACAO.dimensoes[d].length} tipos`); }).join('')}</div>
+    <p class="sub">${lista.length} registro(s) internacional(is) · ${paises.size} país(es): ${esc([...paises].sort().join(', ') || '—')}</p>
+    <div class="dash-grid">${Object.entries(INTERNACIONALIZACAO.dimensoes).map(([d,tipos])=>`<div class="dash-box"><h3>${esc(d)}</h3>
+      <table class="intl-tab">${tipos.map(t=>{ const l = lista.filter(x=>x.tipo===t);
+        return `<tr class="${l.length?'':'intl-zero'}"><td>${esc(t)}</td><td class="n">${l.length ? `<span data-tip="${esc(listaTip(`${t}: ${l.length}`, l.map(itemTxt)))}">${l.length}</span>` : '0'}</td></tr>`; }).join('')}</table></div>`).join('')}</div>`;
+  $('#intlCorpo').innerHTML = h;
+}
+function abaInternacional(wb, pacotes){
+  const lista = atividadesInternacionais(pacotes); if(!lista) return;
+  const aoa = [['Dimensão','Tipo (ficha 3.1.1a)','Atividade','País','Docentes','Ano-base','Card de origem'],
+    ...lista.map(x=>[x.dim, x.tipo, nomeItem(x.c, x.g.it), x.pais, docentesTxt(x.g), x.g.ano, x.c.titulo])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch:24},{wch:50},{wch:48},{wch:16},{wch:40},{wch:10},{wch:36}];
+  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(aoa.length-1,0), c:aoa[0].length-1}})};
+  XLSX.utils.book_append_sheet(wb, ws, 'Internacionalização');
+}
+function initDashboard(){
+  const tip = document.createElement('div'); tip.className = 'dash-tip'; document.body.appendChild(tip);
+  document.addEventListener('mousemove', e=>{
+    const s = e.target.closest && e.target.closest('[data-tip]');
+    if(!s){ tip.style.display='none'; return; }
+    tip.textContent = s.dataset.tip; tip.style.display='block';
+    tip.style.left = Math.max(8, Math.min(e.clientX+12, innerWidth - tip.offsetWidth - 8))+'px';
+    tip.style.top = (e.clientY+14+tip.offsetHeight > innerHeight-8 ? Math.max(8, e.clientY-14-tip.offsetHeight) : e.clientY+14)+'px';
+  });
+}
+
+/* =====================================================================
+   PAINEL DO DOCENTE — evolução por ano-base, com os dados deste navegador
+   ===================================================================== */
+let mpAnoSel = null;
+const brl = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:0});
+const brlCurto = v => v>=1e6 ? `R$ ${(v/1e6).toFixed(1).replace('.',',')} mi` : v>=1e3 ? `R$ ${Math.round(v/1e3)} mil` : brl(v);
+function renderMeuPainel(){
+  const ex = modo==='exemplo', anos = CONFIG.anos;
+  $('#cardExemploPainel').classList.toggle('hidden', !ex);
+  $('#mpVoltar').setAttribute('href', ex ? '#exemplo' : '#');
+  $('#mpTitulo').textContent = estado.docente.nome ? `Painel de ${estado.docente.nome}` : 'Meu painel';
+  const sel = anos.includes(mpAnoSel) ? mpAnoSel : estado.ano;
+  $('#mpAno').innerHTML = anos.map(a=>`<option ${a===sel?'selected':''}>${a}</option>`).join('');
+  const temAno = a => !anoVazio(a);
+  const n = (a,c) => ((estado.porAno[a]||{}).itens?.[c] || []).length;
+  const tot = a => temAno(a) ? CATEGORIAS.reduce((s,c)=>s+n(a,c.id),0) : null;
+  const RC = (typeof RECURSOS!=='undefined' && RECURSOS) || null;
+  const recursos = a => RC && temAno(a) ? ((estado.porAno[a].itens[RC.cat])||[]).reduce((s,it)=>s+(+it[RC.campo]||0),0) : null;
+  const anosCom = anos.filter(temAno);
+  const itensDe = (a,c) => ((estado.porAno[a]||{}).itens?.[c.id] || []);
+  const nomesDe = (a,c) => itensDe(a,c).map(it=>nomeItem(c,it));
+  const tipCat = (a,c) => (estado.porAno[a]?.nada||{})[c.id] && !itensDe(a,c).length ? `${c.titulo} em ${a}: marcou “Não tive atividades”` : listaTip(`${c.titulo} em ${a}: ${itensDe(a,c).length}`, nomesDe(a,c));
+  const tipAno = a => temAno(a) ? listaTip(`${a}: ${tot(a)} atividade(s)`, CATEGORIAS.filter(c=>n(a,c.id)).map(c=>`${c.titulo}: ${n(a,c.id)}`), CATEGORIAS.length) : '';
+  const catRC = RC && CATEGORIAS.find(c=>c.id===RC.cat);
+  const tipRec = a => RC && temAno(a) ? listaTip(`${RC.rotulo} em ${a}: ${brl(recursos(a))}`, itensDe(a, catRC).map(it=>`${nomeItem(catRC,it)} – ${it[RC.campo] ? brl(+it[RC.campo]) : 'sem valor'}`)) : '';
+  $('#mpSub').textContent = [estado.docente.programa, `Quadriênio ${CONFIG.quadrienio}`, `Anos-base com dados${ex?'':' neste navegador'}: ${anosCom.join(', ') || 'nenhum'}`].filter(Boolean).join(' · ');
+  if(!anosCom.length){
+    $('#mpCorpo').innerHTML = `<p class="sub">Ainda não há atividades preenchidas${ex?'':' neste navegador'}. Preencha o formulário de um ano-base e volte aqui. Se você preencheu em outro aparelho, use <b>Abrir cópia…</b> no formulário para trazer cada ano. Quer ver como fica? Abra o <a href="#exemplo-painel">painel do exemplo</a>.</p>`;
+    return;
+  }
+  const ant = anos.filter(a=>a<sel && temAno(a)).pop();
+  const dif = (x, y, f=(v=>v)) => (y===null || y===undefined || ant===undefined) ? 'sem ano anterior para comparar'
+    : (x>y ? `▲ ${f(x-y)} a mais que em ${ant}` : x<y ? `▼ ${f(y-x)} a menos que em ${ant}` : `igual a ${ant}`);
+  const tSel = tot(sel) ?? 0, nada = (estado.porAno[sel]||{}).nada || {};
+  const catsCom = CATEGORIAS.filter(c=>n(sel,c.id)).length;
+  const respondidas = CATEGORIAS.filter(c=>n(sel,c.id) || nada[c.id]).length;
+  const totalQuad = anosCom.reduce((s,a)=>s+tot(a),0);
+  const recSel = recursos(sel) ?? 0;
+
+  let h = `<div class="kpis">
+    ${kpi(`Atividades em ${sel}`, tSel, dif(tSel, ant!==undefined ? tot(ant) : null))}
+    ${kpi(`Categorias com atividades em ${sel}`, `${catsCom}<small>/${CATEGORIAS.length}</small>`, `${respondidas} de ${CATEGORIAS.length} categorias respondidas`)}
+    ${kpi('Total no quadriênio', totalQuad, `${anosCom.length} ano(s)-base com dados`)}
+    ${RC ? kpi(`${RC.rotulo} ${sel}`, esc(brlCurto(recSel)), dif(recSel, ant!==undefined ? recursos(ant) : null, brlCurto))
+         : kpi(`Categorias respondidas em ${sel}`, `${respondidas}<small>/${CATEGORIAS.length}</small>`, 'com itens ou “Não tive atividades”')}
+  </div>`;
+
+  const linhasCat = CATEGORIAS.map(c=>{ const v = n(sel,c.id), va = ant!==undefined ? n(ant,c.id) : null;
+    return {r:c.titulo, v, tip: tipCat(sel,c), d: va===null ? '' : v>va ? `▲ ${v-va} vs ${ant}` : v<va ? `▼ ${va-v} vs ${ant}` : `= ${ant}`, nada: !v && nada[c.id]}; });
+  const maxC = Math.max(1, ...linhasCat.map(l=>l.v));
+  h += `<div class="dash-grid">
+    <div class="dash-box evo-grande"><h3>Atividades por ano-base</h3>${miniAnos('', anos.map(tot), {H:150, sel, tips:anos.map(tipAno)})}
+      <p class="sub" style="margin:6px 0 0">“—” = ano-base ainda sem dados. Passe o mouse nas colunas para ver as categorias.</p></div>
+    <div class="dash-box"><h3>Atividades em ${sel} por categoria</h3>
+      ${temAno(sel) ? `<div class="dash-bars">${linhasCat.map(l=>`<div class="dash-row d4"><div class="dash-lab" title="${esc(l.r)}">${esc(l.r)}</div>
+        <div class="dash-track">${l.v ? `<span class="dash-seg" style="width:${l.v/maxC*100}%" data-tip="${esc(l.tip)}"></span>` : ''}</div>
+        <div class="dash-tot">${l.nada ? '—' : l.v}</div><div class="dash-delta">${esc(l.d)}</div></div>`).join('')}</div>
+        <p class="sub" style="margin:8px 0 0">“—” = marcou “Não tive atividades”. Passe o mouse nas barras para ver os itens.</p>`
+      : `<p class="sub">Sem atividades preenchidas em ${sel}. Escolha outro ano-base no topo ou preencha o formulário de ${sel}.</p>`}
+    </div>
+  </div>`;
+
+  h += `<h3 class="mp-sec">Evolução por categoria no quadriênio</h3>
+    <div class="evo-grid">${CATEGORIAS.map(c=>miniAnos(c.titulo, anos.map(a=>temAno(a) ? n(a,c.id) : null), {sel, tips:anos.map(a=>temAno(a) ? tipCat(a,c) : '')})).join('')}
+    ${RC ? miniAnos(`${RC.rotulo} (R$)`, anos.map(recursos), {sel, fmt:brlCurto, tips:anos.map(tipRec)}) : ''}</div>
+    <p class="sub" style="margin-top:6px">Cada gráfico tem sua própria escala. Passe o mouse nas barras para ver os itens de cada uma.</p>`;
+
+  h += `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;color:var(--pri)">Ver os números em tabela</summary>
+    <div class="tblwrap" style="margin-top:8px"><table class="mp-tab"><thead><tr><th>Categoria</th>${anos.map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>
+    ${CATEGORIAS.map(c=>`<tr><td>${esc(c.titulo)}</td>${anos.map(a=>`<td>${temAno(a) ? (n(a,c.id) || (estado.porAno[a].nada||{})[c.id] && '—' || 0) : ''}</td>`).join('')}</tr>`).join('')}
+    <tr><th>Total</th>${anos.map(a=>`<th>${tot(a) ?? ''}</th>`).join('')}</tr>
+    ${RC ? `<tr><td>${esc(RC.rotulo)}</td>${anos.map(a=>`<td>${recursos(a)!==null ? esc(brl(recursos(a))) : ''}</td>`).join('')}</tr>` : ''}
+    </tbody></table></div></details>`;
+  $('#mpCorpo').innerHTML = h;
+}
+
+/* ---------- relatório anual ---------- */
+function tabelaRel(cab, linhas, vazio){
+  if(!linhas.length) return `<p class="sub">${vazio||'Sem dados para este ano.'}</p>`;
+  return `<table class="rel-tab"><thead><tr>${cab.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${
+    linhas.map(l=>`<tr>${l.map(c=>`<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function gerarRelatorio(ano){
+  $('#filtroAno').value = String(ano); renderAdmin();
+  const prog = nomeProg(), ps = pacotesFiltrados();
+  let n = 0; const sec = t => `<h2 class="rel-h2">${++n}. ${t}</h2>`;
+  const ativ = CATEGORIAS.map(c=>{
+    const itens = atividadesUnidas(ps, c);
+    const cab = ['Docentes', ...c.resumo.map(k=>c.campos.find(f=>f.id===k)?.label || k)];
+    const lin = itens.map(g=>[docentesTxt(g), ...c.resumo.map(k=>{ const f = c.campos.find(x=>x.id===k); return f ? textoCampo(f, g.it[k]) : g.it[k]; })]);
+    return {c, itens, cab, lin};
+  });
+  $('#relCorpo').innerHTML = `
+  <div class="rel-capa">
+    <h1>Relatório anual da coleta Sucupira${prog ? ' – ' + esc(prog) : ''}</h1>
+    <p><b>Ano-base ${ano}</b> · ${esc(CONFIG.colegio)} · Quadriênio ${esc(CONFIG.quadrienio)}</p>
+    <p class="sub">Gerado em ${new Date().toLocaleString('pt-BR')} no ${esc([CONFIG.titulo, CONFIG.complemento].filter(Boolean).join(' '))} (${esc(CONFIG.subtitulo)}), a partir dos arquivos dos docentes importados no painel do programa.</p>
+  </div>
+  ${sec('Indicadores')}
+  <div class="rel-dash">${$('#dashCorpo').innerHTML}<h3 class="rel-h3">Evolução no quadriênio</h3>${$('#dashEvo').innerHTML}</div>
+  ${$('#cardIntl') && !$('#cardIntl').classList.contains('hidden') ? `<div class="rel-quebra"></div>${sec(esc(INTERNACIONALIZACAO.titulo))}<div class="rel-dash">${$('#intlCorpo').innerHTML}</div>
+    ${(()=>{ const l = atividadesInternacionais(ps); return tabelaRel(['Dimensão','Tipo','Atividade','País','Docentes'], l.map(x=>[x.dim, x.tipo, nomeItem(x.c, x.g.it), x.pais, docentesTxt(x.g)]), 'Nenhuma atividade internacional no ano.'); })()}` : ''}
+  <div class="rel-quebra"></div>
+  ${sec('Atividades informadas pelos docentes')}
+  ${ativ.map(a=>`<h3 class="rel-h3">${esc(a.c.titulo)} <span class="sub">(${a.itens.length})</span></h3>${tabelaRel(a.cab, a.lin, 'Nenhum item informado.')}`).join('')}
+  <div class="rel-quebra"></div>
+  ${sec('Situação da coleta')}
+  ${tabelaRel(['Docente','Arquivo gerado em','Atividades','Categorias pendentes'], ps.map(p=>[p.docente.nome, new Date(p.enviadoEm).toLocaleDateString('pt-BR'),
+    CATEGORIAS.reduce((s,c)=>s+(p.itens[c.id]||[]).length,0), CATEGORIAS.filter(c=>!(p.itens[c.id]||[]).length && !(p.nada&&p.nada[c.id])).length]), 'Nenhuma resposta importada para este ano.')}
+  <p class="sub" style="margin-top:24px">Relatório gerado automaticamente. Confira os dados antes de lançar no Sucupira.</p>`;
+  $('#relAno').innerHTML = CONFIG.anos.map(a=>`<option ${a===+ano?'selected':''}>${a}</option>`).join('');
+}
+
+function initAdminUI(){
+  $('#filtroAno').onchange = renderAdmin;
+  $('#nomePrograma').addEventListener('change', e=>{ admin.programa = e.target.value.trim(); store.set(LS_ADMIN, admin); renderAdmin(); });
+  $('#arquivosJson').onchange = async e=>{
+    const ok=[], erros=[], avisos=[];
+    for(const f of e.target.files){
+      try{
+        if(/\.xlsx$/i.test(f.name)){
+          exigirXlsx(); const r = lerModelo(await f.arrayBuffer()); ok.push(r.p);
+          r.avisos.forEach(a=>avisos.push(`${r.p.docente.nome} – ${a}`)); continue;
+        }
+        const d = JSON.parse(await f.text());
+        (Array.isArray(d) ? d : [d]).forEach(p=>{ validarPacote(p); ok.push(p); });
+      }catch(err){ erros.push(`${f.name}${err && err.message && !/JSON/.test(err.message) ? ' ('+err.message+')' : ''}`); }
+    }
+    e.target.value='';
+    const ref = norm(nomeProg() || programaSugerido() || ok[0]?.docente.programa || '').split(' ')[0];
+    ok.forEach(p=>{ const pr = norm(p.docente.programa).split(' ')[0]; if(ref && pr && pr!==ref) avisos.push(`${p.docente.nome} informou outro programa (“${p.docente.programa}”); confira se o arquivo é deste programa`); });
+    msgAdmin(adicionarPacotes(ok) + (erros.length?` · inválidos: ${erros.join('; ')}`:'') + (avisos.length?` · conferir: ${avisos.join('; ')}`:''), erros.length||avisos.length?'err':'ok');
+    renderAdmin();
+  };
+  $('#btnLimparAdmin').onclick = async ()=>{
+    if(!await confirmar('Limpar painel', '<p>Remove as respostas carregadas neste navegador. Os arquivos recebidos não são apagados.</p>', 'Limpar')) return;
+    admin = {pacotes:{}, programa:admin.programa}; store.set(LS_ADMIN, admin); $('#adminMsg').innerHTML=''; renderAdmin();
+  };
+  $('#btnExportXlsx').onclick = ()=>{
+    const ps = pacotesFiltrados(); if(!ps.length) return msgAdmin('Nada para exportar.','err');
+    try{ XLSX.writeFile(montarXlsx(ps, true), `coleta-${slug(nomeProg().split(/\s[–-]\s/)[0]) || CONFIG.area}-consolidado-${$('#filtroAno').value||'todos'}.xlsx`); }
+    catch(e){ msgAdmin(e.message,'err'); }
+  };
+  $('#btnExportJsonAdmin').onclick = ()=> baixar(`coleta-${CONFIG.area}-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(Object.values(admin.pacotes), null, 2), 'application/json');
+  $('#btnRelatorio').onclick = ()=>ir('relatorio-' + ($('#filtroAno').value || CONFIG.anoPadrao));
+  $('#relAno').onchange = e=>ir('relatorio-' + e.target.value);
+  $('#btnImprimirRel').onclick = ()=>window.print();
+  $('#btnSair').onclick = ()=>{ try{ sessionStorage.removeItem(CHAVE_SESSAO); }catch(e){} window._lib = false; ir(''); };
+  $('#formSenha').addEventListener('submit', async e=>{
+    e.preventDefault();
+    if(await sha256($('#campoSenha').value) === CONFIG.senhaHash){
+      window._lib = true; try{ sessionStorage.setItem(CHAVE_SESSAO, CONFIG.senhaHash); }catch(err){}
+      rotear();
+    } else { $('#erroSenha').innerHTML = '<div class="msg err">Senha incorreta.</div>'; $('#campoSenha').select(); }
+  });
+}
+
+/* =====================================================================
+   PLANILHA MODELO — alternativa ao formulário para quem prefere Excel
+   ===================================================================== */
+const ABA_INSTR = 'Instruções';
+function baixarModelo(){
+  if(typeof XLSX==='undefined') return confirmar('Erro', 'A biblioteca de Excel não carregou. Verifique a internet e tente de novo.', 'OK', false);
+  const wb = XLSX.utils.book_new();
+  const instr = [
+    [`${CONFIG.titulo} – ${CONFIG.subtitulo} – planilha modelo`],
+    [],
+    ['Docente:', ''],
+    ['Programa:', ''],
+    ['Ano-base:', CONFIG.anoPadrao],
+    VINCULOS ? ['Vínculo:', '', '← ' + VINCULOS.join(', ')] : [],
+    ['Como preencher'],
+    ['1. Escreva seu nome completo na célula B3, a sigla e o nome do seu programa na B4 e o ano-base na B5' + (VINCULOS ? ' e o vínculo com o programa na B6.' : '.')],
+    ['2. Em cada aba, uma linha por atividade. Colunas com * são obrigatórias. Não mude os títulos das colunas.'],
+    ['3. Datas no formato dd/mm/aaaa. Valores em R$ só com números (ex.: 120000).'],
+    ['4. Se não teve atividades em uma categoria, escreva SEM ATIVIDADES na primeira linha dessa aba.'],
+    ['5. Para colunas com opções fixas, use um dos valores da aba "Opções".'],
+    ['   Professores externos (Missões): separe por ponto e vírgula, com o ORCID entre parênteses. Ex.: João Silva (U. Porto) (ORCID 0000-0002-1825-0097); Ana Costa (CSIC)'],
+    [`6. Salve e envie o arquivo para ${destinoTxt()}.`],
+    [],
+    ['Não cadastre aqui (é buscado na fonte): ' + NAO_CADASTRAR + '.']
+  ];
+  const wsI = XLSX.utils.aoa_to_sheet(instr); wsI['!cols'] = [{wch:14},{wch:60}];
+  XLSX.utils.book_append_sheet(wb, wsI, ABA_INSTR);
+  const opcoes = [];
+  CATEGORIAS.forEach(c=>{
+    const cab = c.campos.map(f=>f.label + (f.obrig ? ' *' : ''));
+    const ws = XLSX.utils.aoa_to_sheet([cab]);
+    ws['!cols'] = c.campos.map(f=>({wch: f.tipo==='textarea' ? 50 : Math.min(45, Math.max(14, f.label.length+4))}));
+    XLSX.utils.book_append_sheet(wb, ws, abaCat(c));
+    c.campos.forEach(f=>{
+      const ops = (f.tipo==='select' || f.tipo==='radio' || f.tipo==='multi') ? opcoesDe(f) : f.tipo==='year' ? CONFIG.anos.map(String) : null;
+      if(ops) opcoes.push([c.titulo, f.label + (f.tipo==='multi' ? ' (pode marcar vários: separe por ponto e vírgula)' : ''), ops.join(' | ')]);
+    });
+  });
+  const wsO = XLSX.utils.aoa_to_sheet([['Categoria','Coluna','Valores aceitos'], ...opcoes]); wsO['!cols'] = [{wch:34},{wch:34},{wch:110}];
+  XLSX.utils.book_append_sheet(wb, wsO, 'Opções');
+  XLSX.writeFile(wb, `coleta-${CONFIG.area}-modelo-${CONFIG.anoPadrao}.xlsx`);
+}
+function dataParaISO(v){
+  if(v===undefined || v===null || v==='') return '';
+  if(v instanceof Date && !isNaN(v)) return v.toISOString().slice(0,10);
+  if(typeof v==='number'){ const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}` : ''; }
+  const s = String(v).trim(); let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if(m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[0] : s;
+}
+function lerModelo(buf){
+  const wb = XLSX.read(buf, {type:'array'});
+  const wsI = wb.Sheets[ABA_INSTR]; if(!wsI) throw new Error('não é a planilha modelo (falta a aba Instruções)');
+  const cel = k => String((wsI[k]||{}).v ?? '').trim();
+  const nome = cel('B3'), programa = cel('B4'), ano = parseInt(cel('B5'), 10), vinculo = VINCULOS ? cel('B6') : '';
+  if(!nome) throw new Error('nome do docente vazio (célula B3 da aba Instruções)');
+  if(!CONFIG.anos.includes(ano)) throw new Error('ano-base inválido (célula B5)');
+  const itens = {}, nada = {}, avisos = [];
+  if(!programa) avisos.push('programa não informado (célula B4)');
+  if(VINCULOS && !VINCULOS.includes(vinculo)) avisos.push('vínculo não informado ou inválido (célula B6)');
+  CATEGORIAS.forEach(c=>{
+    const ws = wb.Sheets[abaCat(c)]; itens[c.id] = [];
+    if(!ws) return;
+    const linhas = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true});
+    const cab = (linhas[0]||[]).map(h=>norm(String(h).replace(/\*/g,'')));
+    const col = c.campos.map(f=>cab.indexOf(norm(f.label)));
+    linhas.slice(1).forEach((l,i)=>{
+      if(!l.some(v=>String(v).trim()!=='')) return;
+      if(/sem atividades/i.test(String(l[0]))){ nada[c.id] = true; return; }
+      const it = {_id: uid()}, falta = [];
+      c.campos.forEach((f,k)=>{ if(col[k]<0) return; let v = l[col[k]];
+        if(f.tipo==='date') v = dataParaISO(v);
+        else if(f.tipo==='pessoas'){ const ls = listaPessoas(v); v = ls.length ? ls : ''; }
+        else if(f.tipo==='multi'){ const ls = listaMulti(v); v = ls.length ? ls : ''; }
+        else if(f.tipo==='year'){ v = parseInt(v,10) || ''; }
+        else if(f.tipo==='number'){
+          if(typeof v!=='number'){ const t = String(v).trim(); const n = Number(t.replace(/R\$|\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',', '.')); v = t==='' ? '' : (Number.isNaN(n) ? t : n); }
+        }
+        else v = String(v).trim();
+        if(v!=='' && v!==undefined) it[f.id] = v; else if(f.obrig) falta.push(f.label); });
+      if(falta.length) avisos.push(`${c.titulo}, linha ${i+2}: falta ${falta.join(', ')}`);
+      itens[c.id].push(it);
+    });
+    if(itens[c.id].length) delete nada[c.id];
+  });
+  const p = {formato:FORMATO, versao:1, area:CONFIG.area, fonte:'planilha', docente:{nome, programa, ...(VINCULOS ? {vinculo} : {})}, ano,
+    enviadoEm: new Date().toISOString(), nada, itens};
+  return {p, avisos};
+}
+
+/* ---------- início ---------- */
+initIdent(); initBarra(); initAdminUI(); initDashboard();
+$('#mpAno').onchange = e=>{ mpAnoSel = +e.target.value; renderMeuPainel(); };
+$('#lnkModelo').onclick = e=>{ e.preventDefault(); baixarModelo(); };
+window.addEventListener('hashchange', aoMudarEndereco);
+window.addEventListener('popstate', aoMudarEndereco);
+rotear();
+</script>
+</body>
+</html>
