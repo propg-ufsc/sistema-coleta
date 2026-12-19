@@ -8,15 +8,15 @@ e nos arquivos `.json`/`.xlsx` enviados à secretaria de cada programa.
 |---|---|---|
 | `vida/` | Ciências da Vida (acadêmico) | pronta |
 | `exatas/` | Exatas, Tecnológicas e Multidisciplinar (acadêmico) | pronta |
-| `humanidades/` | Humanidades (acadêmico) | em preparação |
+| `humanidades/` | Humanidades (acadêmico) | pronta |
 | `profissional/` | Profissional (todas as áreas) | em preparação |
 
 Endereços (depois de ativar o GitHub Pages): `https://propg-ufsc.github.io/sistema-coleta/` (página inicial),
-`…/sistema-coleta/vida/`, `…/sistema-coleta/exatas/`.
+`…/sistema-coleta/vida/`, `…/sistema-coleta/exatas/`, `…/sistema-coleta/humanidades/`.
 
 ## Publicar no GitHub Pages
 1. Repositório: `propg-ufsc/sistema-coleta` (público).
-2. **Add file → Upload files** e arraste o conteúdo desta pasta (`index.html`, `README.md`, `vida/`, `exatas/`, `_fonte/`), mantendo as pastas. Clique em **Commit changes**.
+2. **Add file → Upload files** e arraste o conteúdo desta pasta (`index.html`, `README.md`, `vida/`, `exatas/`, `humanidades/`, `_fonte/`), mantendo as pastas. Clique em **Commit changes**.
 3. **Settings → Pages → Build and deployment**: Source = *Deploy from a branch*, Branch = `main`, pasta `/ (root)`. Salve.
 4. Em alguns minutos os endereços acima passam a funcionar. Confira cada página com Ctrl+F5.
 

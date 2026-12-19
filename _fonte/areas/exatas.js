@@ -16,7 +16,8 @@ const CONFIG = {
   anoPadrao: 2026,
   prazo: '',              // ex.: '15/12/2026' (aparece no topo; '' oculta)
   emailDestino: '',       // deixe '' : cada docente envia à secretaria do seu programa
-  programas: [],          // sugestões ao digitar o programa. Vazia = texto livre
+  programas: [],
+  vinculos: ['Permanente','Colaborador','Visitante'],   // vínculo do docente com o programa (campo obrigatório)          // sugestões ao digitar o programa. Vazia = texto livre
   // Senha do painel do programa: '' = sem senha (abre direto).
   senhaHash: '',
   // Paleta da página: cinza grafite e amarelo

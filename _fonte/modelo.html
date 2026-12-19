@@ -247,8 +247,10 @@ code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:.88em}
           <input id="dNome" type="text" placeholder="Digite seu nome completo" autocomplete="name"></div>
         <div class="f-third"><label for="dAno">Ano-base <span class="req">*</span></label>
           <select id="dAno"></select></div>
-        <div class="f-full"><label for="dProg">Programa de pós-graduação <span class="req">*</span><span class="help">Sigla e nome, ex.: PPGEAL – Engenharia de Alimentos</span></label>
+        <div class="f-full" id="boxProg"><label for="dProg">Programa de pós-graduação <span class="req">*</span><span class="help">Sigla e nome, ex.: PPGEAL – Engenharia de Alimentos</span></label>
           <input id="dProg" type="text" list="listaProgramas" placeholder="Digite a sigla e o nome do seu programa"></div>
+        <div class="f-third hidden" id="boxVinc"><label for="dVinc">Vínculo com o programa <span class="req">*</span></label>
+          <select id="dVinc"></select></div>
       </div>
       <datalist id="listaProgramas"></datalist>
     </div>
@@ -497,7 +499,8 @@ let modo = 'docente';        // docente | exemplo | admin
 let estado = null;
 let catAberta = null, editando = null;
 
-function estadoVazio(){ return {versao:2, docente:{nome:'', programa:''}, ano:CONFIG.anoPadrao, porAno:{}}; }
+function estadoVazio(){ return {versao:2, docente:{nome:'', programa:'', vinculo:''}, ano:CONFIG.anoPadrao, porAno:{}}; }
+const VINCULOS = CONFIG.vinculos || null;   // ex.: ['Permanente','Colaborador','Visitante']
 /* Um rascunho por ano-base: estado.itens/nada/enviadoEm/alteradoEm apontam para o ano selecionado */
 function montarEstado(raw){
   raw.porAno ||= {}; raw.docente ||= {nome:'', programa:''};
@@ -584,7 +587,7 @@ const CHAVE_SESSAO = 'coleta-' + CONFIG.area + '-painel';
 function liberado(){ if(!CONFIG.senhaHash || window._lib===true) return true; try{ return sessionStorage.getItem(CHAVE_SESSAO)===CONFIG.senhaHash; }catch(e){ return false; } }
 let estadoEx = null;   // exemplo em uso (refeito ao sair do exemplo e voltar)
 function prepararEstado(ex){
-  if(ex){ if(!estadoEx) estadoEx = montarEstado({versao:2, docente:{nome:EXEMPLO_NOME, programa:EXEMPLO_PROG}, ano:2026, porAno:exemploPorAno()}); estado = estadoEx; }
+  if(ex){ if(!estadoEx) estadoEx = montarEstado({versao:2, docente:{nome:EXEMPLO_NOME, programa:EXEMPLO_PROG, vinculo: VINCULOS ? VINCULOS[0] : ''}, ano:2026, porAno:exemploPorAno()}); estado = estadoEx; }
   else { estadoEx = null; estado = montarEstado(store.get(LS_KEY) || estadoVazio()); }
 }
 function mostrar(id, link){
@@ -634,10 +637,10 @@ function rotear(){
   $('#lnkPainel').setAttribute('href', ex ? '#exemplo-painel' : '#meu-painel');
   $('#cardExemplo').classList.toggle('hidden', !ex);
   $('#cardAviso').classList.toggle('hidden', ex);
-  ['#dNome','#dProg'].forEach(x=>$(x).disabled = ex);
+  ['#dNome','#dProg','#dVinc'].forEach(x=>$(x).disabled = ex);
   ['#btnEnviar','#btnBackup','#lblRestaurar','#statusEnvio'].forEach(x=>$(x).classList.toggle('hidden', ex));
   $('#btnBaixarXlsxDoc').textContent = ex ? 'Ver o exemplo em Excel' : 'Baixar minhas respostas (Excel)';
-  $('#dNome').value = estado.docente.nome || ''; $('#dProg').value = estado.docente.programa || ''; $('#dAno').value = estado.ano;
+  $('#dNome').value = estado.docente.nome || ''; $('#dProg').value = estado.docente.programa || ''; $('#dVinc').value = estado.docente.vinculo || ''; $('#dAno').value = estado.ano;
   catAberta = null; editando = null;
   renderCats(); $('#painelCat').classList.add('hidden'); atualizarStatusEnvio();
 }
@@ -660,6 +663,11 @@ function initIdent(){
   $('#dAno').innerHTML = CONFIG.anos.map(a=>`<option value="${a}">${a}</option>`).join('');
   $('#dNome').addEventListener('input', e=>{ estado.docente.nome = e.target.value.trim(); e.target.classList.remove('invalid'); salvar(); });
   $('#dProg').addEventListener('input', e=>{ estado.docente.programa = e.target.value.trim(); e.target.classList.remove('invalid'); salvar(); });
+  if(VINCULOS){
+    $('#boxVinc').classList.remove('hidden'); $('#boxProg').className = 'f-half';
+    $('#dVinc').innerHTML = '<option value="">Selecione…</option>' + VINCULOS.map(v=>`<option>${esc(v)}</option>`).join('');
+    $('#dVinc').addEventListener('change', e=>{ estado.docente.vinculo = e.target.value; e.target.classList.remove('invalid'); salvar(); });
+  }
   $('#dAno').addEventListener('change', e=>trocarAno(+e.target.value));
 }
 
@@ -841,7 +849,7 @@ function confirmar(titulo, html, okTxt='OK', cancelar=true){
 /* ---------- arquivo para envio ---------- */
 function pacote(){
   return { formato:FORMATO, versao:1, area:CONFIG.area,
-    docente:{nome:estado.docente.nome, programa:estado.docente.programa||''}, ano:estado.ano, enviadoEm:new Date().toISOString(),
+    docente:{nome:estado.docente.nome, programa:estado.docente.programa||'', ...(VINCULOS ? {vinculo:estado.docente.vinculo||''} : {})}, ano:estado.ano, enviadoEm:new Date().toISOString(),
     nada: Object.fromEntries(CATEGORIAS.map(c=>[c.id, !!estado.nada[c.id] && !(estado.itens[c.id]||[]).length])),
     itens: Object.fromEntries(CATEGORIAS.map(c=>[c.id, (estado.itens[c.id]||[])])) };
 }
@@ -861,6 +869,7 @@ async function enviar(){
   const faltaId = [];
   if(!estado.docente.nome){ $('#dNome').classList.add('invalid'); faltaId.push('seu nome'); }
   if(!estado.docente.programa){ $('#dProg').classList.add('invalid'); faltaId.push('o programa'); }
+  if(VINCULOS && !estado.docente.vinculo){ $('#dVinc').classList.add('invalid'); faltaId.push('o vínculo com o programa'); }
   if(faltaId.length){ window.scrollTo({top:0,behavior:'smooth'}); await confirmar('Falta a identificação', `<p>Preencha ${faltaId.join(' e ')} no item 1 antes de gerar o arquivo.</p>`, 'OK', false); return; }
   const pend = CATEGORIAS.filter(c=>statusCat(c).cls==='b-pend');
   if(pend.length && !await confirmar('Há categorias pendentes',
@@ -899,8 +908,8 @@ function montarXlsx(pacotes, comStatus){
   exigirXlsx();
   const wb = XLSX.utils.book_new();
   if(comStatus){
-    const cab = ['Docente','Programa informado','Ano-base','Arquivo gerado em', ...CATEGORIAS.map(c=>c.titulo)];
-    const rows = pacotes.map(p=>[p.docente.nome, p.docente.programa||'', p.ano, new Date(p.enviadoEm).toLocaleString('pt-BR'),
+    const cab = ['Docente','Programa informado', ...(VINCULOS?['Vínculo']:[]), 'Ano-base','Arquivo gerado em', ...CATEGORIAS.map(c=>c.titulo)];
+    const rows = pacotes.map(p=>[p.docente.nome, p.docente.programa||'', ...(VINCULOS?[p.docente.vinculo||'']:[]), p.ano, new Date(p.enviadoEm).toLocaleString('pt-BR'),
       ...CATEGORIAS.map(c=>{ const n=(p.itens[c.id]||[]).length; return n ? n : (p.nada&&p.nada[c.id] ? 'sem atividades' : 'não respondeu'); })]);
     const ws = XLSX.utils.aoa_to_sheet([cab, ...rows]); ws['!cols']=cab.map((_,i)=>({wch:i<2?34:14}));
     XLSX.utils.book_append_sheet(wb, ws, 'Situação');
@@ -968,7 +977,7 @@ function initBarra(){
     try{
       const p = JSON.parse(await f.text()); validarPacote(p);
       if(!await confirmar('Abrir cópia', `<p>Carregar a cópia de <b>${esc(p.docente.nome)} – ${p.ano}</b>? Ela substitui o que estiver preenchido para ${p.ano} neste navegador; os outros anos não mudam.</p>`, 'Carregar')) return;
-      estado.docente = {nome:p.docente.nome||'', programa:p.docente.programa||''}; estado.ano = p.ano;
+      estado.docente = {nome:p.docente.nome||'', programa:p.docente.programa||'', vinculo:p.docente.vinculo||''}; estado.ano = p.ano;
       estado.porAno[p.ano] = {itens:p.itens, nada:p.nada||{}, enviadoEm:null, alteradoEm:null};
       salvar(); rotear();
     }catch(err){ await confirmar('Arquivo inválido', esc(err.message), 'OK', false); }
@@ -1019,10 +1028,10 @@ function renderAdmin(){
   const ps = pacotesFiltrados();
   if(!ps.length){ $('#tabelaStatus').innerHTML = '<p class="sub" style="padding:14px">Nenhuma resposta carregada para esta seleção.</p>'; return; }
   const tot = CATEGORIAS.map(c=>ps.reduce((s,p)=>s+(p.itens[c.id]||[]).length,0));
-  $('#tabelaStatus').innerHTML = `<table><thead><tr><th>Docente</th><th>Programa informado</th><th>Ano</th><th>Gerado em</th>${CATEGORIAS.map(c=>`<th>${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>
-    ${ps.map(p=>`<tr><td>${esc(p.docente.nome)}</td><td>${esc(progDe(p))}</td><td>${p.ano}</td><td>${new Date(p.enviadoEm).toLocaleDateString('pt-BR')}</td>
+  $('#tabelaStatus').innerHTML = `<table><thead><tr><th>Docente</th><th>Programa informado</th>${VINCULOS?'<th>Vínculo</th>':''}<th>Ano</th><th>Gerado em</th>${CATEGORIAS.map(c=>`<th>${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>
+    ${ps.map(p=>`<tr><td>${esc(p.docente.nome)}</td><td>${esc(progDe(p))}</td>${VINCULOS?`<td>${esc(p.docente.vinculo||'')}</td>`:''}<td>${p.ano}</td><td>${new Date(p.enviadoEm).toLocaleDateString('pt-BR')}</td>
       ${CATEGORIAS.map(c=>{ const n=(p.itens[c.id]||[]).length; return `<td class="n">${n?`✔ ${n}`:(p.nada&&p.nada[c.id]?'—':'')}</td>`; }).join('')}</tr>`).join('')}
-    <tr><th>Total</th><th></th><th></th><th>${ps.length} resp.</th>${tot.map(t=>`<th class="n">${t}</th>`).join('')}</tr></tbody></table>`;
+    <tr><th>Total</th><th></th>${VINCULOS?'<th></th>':''}<th></th><th>${ps.length} resp.</th>${tot.map(t=>`<th class="n">${t}</th>`).join('')}</tr></tbody></table>`;
 }
 function msgAdmin(t, cls='info'){ $('#adminMsg').innerHTML = `<div class="msg ${cls}">${esc(t)}</div>`; }
 
@@ -1058,7 +1067,7 @@ function renderDashboard(){
   const porDoc = [...mapaDoc.entries()].map(([r,l])=>({r, v:l.length, tip:listaTip(`${r}: ${l.length} atividade(s)`, l)})).sort((a,b)=>b.v-a.v || a.r.localeCompare(b.r,'pt'));
   const docentes = new Set(ps.map(p=>norm(p.docente.nome))).size;
   el.innerHTML = `<div class="kpis">
-    ${kpi('Docentes que responderam', docentes, `${completos} arquivo(s) com todas as categorias respondidas`)}
+    ${kpi('Docentes que responderam', docentes, VINCULOS ? VINCULOS.map(v=>`${ps.filter(p=>p.docente.vinculo===v).length} ${v.toLowerCase()}`).join(' · ') : `${completos} arquivo(s) com todas as categorias respondidas`)}
     ${kpi('Categorias sem atividades', porCat.filter(x=>!x.v).length, `de ${CATEGORIAS.length} categorias`)}
     ${kpi('Atividades do programa', total, `${registros} registro(s) dos docentes · ${registros-total} repetição(ões) unida(s)`)}
     ${kpi('Títulos parecidos', conferir, conferir ? 'atividades com título parecido, não unidas; veja a coluna Conferir do Excel (opcional)' : 'nada para conferir')}
@@ -1308,9 +1317,9 @@ function baixarModelo(){
     ['Docente:', ''],
     ['Programa:', ''],
     ['Ano-base:', CONFIG.anoPadrao],
-    [],
+    VINCULOS ? ['Vínculo:', '', '← ' + VINCULOS.join(', ')] : [],
     ['Como preencher'],
-    ['1. Escreva seu nome completo na célula B3, a sigla e o nome do seu programa na B4 e o ano-base na B5.'],
+    ['1. Escreva seu nome completo na célula B3, a sigla e o nome do seu programa na B4 e o ano-base na B5' + (VINCULOS ? ' e o vínculo com o programa na B6.' : '.')],
     ['2. Em cada aba, uma linha por atividade. Colunas com * são obrigatórias. Não mude os títulos das colunas.'],
     ['3. Datas no formato dd/mm/aaaa. Valores em R$ só com números (ex.: 120000).'],
     ['4. Se não teve atividades em uma categoria, escreva SEM ATIVIDADES na primeira linha dessa aba.'],
@@ -1349,11 +1358,12 @@ function lerModelo(buf){
   const wb = XLSX.read(buf, {type:'array'});
   const wsI = wb.Sheets[ABA_INSTR]; if(!wsI) throw new Error('não é a planilha modelo (falta a aba Instruções)');
   const cel = k => String((wsI[k]||{}).v ?? '').trim();
-  const nome = cel('B3'), programa = cel('B4'), ano = parseInt(cel('B5'), 10);
+  const nome = cel('B3'), programa = cel('B4'), ano = parseInt(cel('B5'), 10), vinculo = VINCULOS ? cel('B6') : '';
   if(!nome) throw new Error('nome do docente vazio (célula B3 da aba Instruções)');
   if(!CONFIG.anos.includes(ano)) throw new Error('ano-base inválido (célula B5)');
   const itens = {}, nada = {}, avisos = [];
   if(!programa) avisos.push('programa não informado (célula B4)');
+  if(VINCULOS && !VINCULOS.includes(vinculo)) avisos.push('vínculo não informado ou inválido (célula B6)');
   CATEGORIAS.forEach(c=>{
     const ws = wb.Sheets[abaCat(c)]; itens[c.id] = [];
     if(!ws) return;
@@ -1379,7 +1389,7 @@ function lerModelo(buf){
     });
     if(itens[c.id].length) delete nada[c.id];
   });
-  const p = {formato:FORMATO, versao:1, area:CONFIG.area, fonte:'planilha', docente:{nome, programa}, ano,
+  const p = {formato:FORMATO, versao:1, area:CONFIG.area, fonte:'planilha', docente:{nome, programa, ...(VINCULOS ? {vinculo} : {})}, ano,
     enviadoEm: new Date().toISOString(), nada, itens};
   return {p, avisos};
 }
