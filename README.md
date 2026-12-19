@@ -11,11 +11,11 @@ e nos arquivos `.json`/`.xlsx` enviados à secretaria de cada programa.
 | `humanidades/` | Humanidades (acadêmico) | em preparação |
 | `profissional/` | Profissional (todas as áreas) | em preparação |
 
-Endereços (depois de ativar o GitHub Pages): `https://<organização>.github.io/coleta-sucupira/` (página inicial),
-`…/coleta-sucupira/vida/`, `…/coleta-sucupira/exatas/`.
+Endereços (depois de ativar o GitHub Pages): `https://propg-ufsc.github.io/sistema-coleta/` (página inicial),
+`…/sistema-coleta/vida/`, `…/sistema-coleta/exatas/`.
 
 ## Publicar no GitHub Pages
-1. Crie o repositório `coleta-sucupira` na organização (público).
+1. Repositório: `propg-ufsc/sistema-coleta` (público).
 2. **Add file → Upload files** e arraste o conteúdo desta pasta (`index.html`, `README.md`, `vida/`, `exatas/`, `_fonte/`), mantendo as pastas. Clique em **Commit changes**.
 3. **Settings → Pages → Build and deployment**: Source = *Deploy from a branch*, Branch = `main`, pasta `/ (root)`. Salve.
 4. Em alguns minutos os endereços acima passam a funcionar. Confira cada página com Ctrl+F5.

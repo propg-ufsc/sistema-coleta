@@ -53,6 +53,8 @@ const INTERNACIONAL = {
   'Produção intelectual': ['Produção bibliográfica em coautoria com pesquisador de instituição estrangeira','Produto técnico-tecnológico ou artístico-cultural em cooperação internacional','Publicação em periódico de inserção ou impacto internacional','Livro ou capítulo publicado internacionalmente'],
   'Institucionalidade e reconhecimento': ['Submissão ou aprovação de edital internacional','Captação de financiamento internacional para a pós-graduação','Prêmio ou reconhecimento internacional','Atuação em editoria ou corpo editorial de circulação internacional','Revisão de publicação internacional','Participação em diretoria ou comitê internacional']
 };
+/* Tipos que só existem no card de Internacionalização (o resto vem marcado nos outros cards) */
+const INTL_CARD = ['Atuação como visitante em IES, centro de pesquisa ou organização estrangeira','Estágio pós-doutoral no exterior','Recepção de docente ou pesquisador estrangeiro (inclusive do setor produtivo)','Orientação ou supervisão de intercâmbio discente','Orientação ou coorientação de estudante estrangeiro','Orientação em cotutela ou dupla titulação internacional','Intercâmbio com cooperação ou fomento recíproco'];
 const CATEGORIAS = [
  /* ---------------- A. Formação e produção ---------------- */
  {id:'producaoBib', bloco:BLOCO_A, titulo:'Produção bibliográfica e potenciais destaques', aba:'Produção bibliográfica',
@@ -68,6 +70,8 @@ const CATEGORIAS = [
    {id:'linha',label:'Linha ou projeto',tipo:'text',larg:'half'},
    {id:'autores',label:'Autores, na ordem de autoria',tipo:'text',larg:'full'},
    {id:'coautoria',label:'Coautoria com',tipo:'multi',opcoes:COAUTORIA,larg:'full'},
+   {id:'circulacao',label:'Circulação do veículo',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third',ajuda:'periódico, editora ou livro de inserção internacional'},
+   {id:'paisExt',label:'País da instituição estrangeira',tipo:'text',larg:'third',ajuda:'se houver coautor do exterior'},
    ...destaqueCampos
   ]},
  {id:'producaoTec', bloco:BLOCO_A, titulo:'Produção técnica, tecnológica, artística e cultural', aba:'Produção técnica e artística',
@@ -83,6 +87,8 @@ const CATEGORIAS = [
    {id:'registro',label:'Registro (nº INPI, registro de software etc.)',tipo:'text',larg:'third'},
    {id:'situacao',label:'Situação',tipo:'select',opcoes:['Em desenvolvimento','Depositado','Concedido ou registrado','Licenciado','Publicado ou disponibilizado','Outra'],larg:'third'},
    {id:'titular',label:'Instituição titular',tipo:'text',larg:'third'},
+   {id:'coopIntl',label:'Em cooperação internacional?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
+   {id:'paisExt',label:'País do parceiro estrangeiro',tipo:'text',larg:'third'},
    {id:'maturidade',label:'Maturidade',tipo:'select',opcoes:['Ideia ou conceito','Em desenvolvimento','Protótipo','Validado','Em uso'],larg:'third'},
    {id:'novidade',label:'Novidade ou melhoria',tipo:'textarea',larg:'full'},
    {id:'aplicacao',label:'Aplicação',tipo:'textarea',larg:'full'},
@@ -121,17 +127,18 @@ const CATEGORIAS = [
   ]},
 
  /* ---------------- B. Pesquisa e cooperação ---------------- */
- {id:'internacional', bloco:BLOCO_B, titulo:'Atividades de internacionalização', aba:'Internacionalização',
-  desc:'Mobilidade, cooperação e redes, produção intelectual e institucionalidade e reconhecimento internacionais, com a sua participação efetiva.',
-  hint:'Se a atividade já está em outra categoria (artigo com coautor estrangeiro, evento, acordo, prêmio, parecer), não precisa repeti-la aqui: use este card para o que não cabe nas outras. Idioma estrangeiro sozinho não é cooperação internacional.',
+ {id:'internacional', bloco:BLOCO_B, titulo:'Internacionalização: mobilidade e intercâmbio', aba:'Mobilidade internacional',
+  desc:'Mobilidade e intercâmbio internacionais com a sua participação efetiva: visita ou pós-doutorado no exterior, recepção de estrangeiros, orientação de estudante estrangeiro, intercâmbio discente, cotutela e dupla titulação, intercâmbio com fomento recíproco.',
+  hint:'<b>O resto da internacionalização não é cadastrado aqui</b>: marque no próprio card da atividade (coautoria estrangeira em Produção bibliográfica, cooperação internacional em Produção técnica, eventos e bancas no exterior, acordos e projetos internacionais, prêmios, editoria e comitês internacionais). O painel do programa junta tudo nas quatro dimensões da ficha. Idioma estrangeiro sozinho não é cooperação internacional.',
   resumo:['titulo','subtipo','inicio'],
   campos:[
-   {id:'titulo',label:'Título ou descrição (instituição, projeto, evento, periódico…)',tipo:'text',obrig:1,larg:'full'},
-   {id:'subtipo',label:'Tipo',tipo:'select',grupos:INTERNACIONAL,obrig:1,larg:'full'},
-   {id:'instituicao',label:'Instituição ou parceiro',tipo:'text',larg:'half'},
+   {id:'titulo',label:'Título ou descrição (instituição, programa de intercâmbio, estudante…)',tipo:'text',obrig:1,larg:'full'},
+   {id:'subtipo',label:'Tipo',tipo:'select',opcoes:INTL_CARD,obrig:1,larg:'full'},
+   {id:'instituicao',label:'Instituição estrangeira',tipo:'text',larg:'half'},
    {id:'pais',label:'País',tipo:'text',obrig:1,larg:'third'},
    {id:'inicio',label:'Início',tipo:'date',larg:'third'},
    {id:'fim',label:'Fim',tipo:'date',larg:'third'},
+   {id:'nivel',label:'Nível do estudante (se houver)',tipo:'select',opcoes:['Mestrado','Doutorado','Pós-doutorado','Graduação'],larg:'third'},
    {id:'financiamento',label:'Financiamento (agência)',tipo:'text',larg:'third'},
    {id:'reciprocidade',label:'Há reciprocidade?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
    {id:'resultado',label:'Resultado',tipo:'textarea',larg:'full'},
@@ -146,6 +153,7 @@ const CATEGORIAS = [
    {id:'natureza',label:'Natureza',tipo:'select',opcoes:['Convênio','Acordo de cooperação','Rede ou consórcio','Colaboração universidade-empresa','Parceria público-privada','Colaboração com governo','Colaboração com ONG ou comunidade','Projeto cooperativo','Outra'],obrig:1,larg:'half'},
    {id:'parceiro',label:'Parceiro',tipo:'text',obrig:1,larg:'half'},
    {id:'ambito',label:'Âmbito',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third'},
+   {id:'paisExt',label:'País do parceiro (se internacional)',tipo:'text',larg:'third'},
    {id:'idAcordo',label:'Nº ou ID do acordo',tipo:'text',larg:'third'},
    {id:'reciprocidade',label:'Há reciprocidade?',tipo:'radio',opcoes:SIM_NAO,larg:'third'},
    {id:'inicio',label:'Início da vigência',tipo:'date',larg:'third'},
@@ -178,6 +186,8 @@ const CATEGORIAS = [
    {id:'agencia',label:'Agência ou empresa',tipo:'text',larg:'half'},
    {id:'edital',label:'Edital',tipo:'text',larg:'half'},
    {id:'situacao',label:'Situação',tipo:'select',opcoes:['Submetido','Aprovado','Em andamento','Concluído','Não aprovado'],larg:'third'},
+   {id:'ambito',label:'Âmbito (agência ou parceria)',tipo:'select',opcoes:['Nacional','Internacional'],larg:'third'},
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
    {id:'inicio',label:'Início',tipo:'date',larg:'third'},
    {id:'fim',label:'Fim',tipo:'date',larg:'third'},
    {id:'linha',label:'Linha de pesquisa',tipo:'text',larg:'half'},
@@ -240,6 +250,7 @@ const CATEGORIAS = [
    {id:'tipoCom',label:'Tipo',tipo:'select',opcoes:['Comitê de agência de fomento','Conselho científico ou profissional','Comissão de avaliação','Diretoria de associação ou academia','Representação nacional','Representação internacional','Outro'],obrig:1,larg:'half'},
    {id:'funcaoCom',label:'Função',tipo:'text',obrig:1,larg:'half'},
    {id:'abrangencia',label:'Abrangência',tipo:'select',opcoes:ABRANG,larg:'third'},
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
    {id:'inicio',label:'Início',tipo:'date',larg:'third'},
    {id:'fim',label:'Fim',tipo:'date',larg:'third'},
    {id:'contribuicao',label:'Contribuição',tipo:'textarea',larg:'full'},
@@ -256,7 +267,8 @@ const CATEGORIAS = [
    {id:'objeto',label:'Objeto premiado (produto, trabalho ou atividade)',tipo:'text',larg:'full'},
    {id:'ano',label:'Ano',tipo:'year',obrig:1,larg:'third'},
    {id:'ambito',label:'Âmbito',tipo:'select',opcoes:['Regional','Nacional','Internacional'],larg:'third'},
-   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'third'}
+   {id:'paisExt',label:'País (se internacional)',tipo:'text',larg:'third'},
+   {id:'evidencia',label:'Evidência (link ou documento)',tipo:'text',larg:'full'}
   ]},
 
  /* ---------------- D. Impacto na sociedade ---------------- */
@@ -384,17 +396,61 @@ const FONTES = [
   '<b>Estratos Qualis e indicadores de produção</b>: calculados pelo programa'
 ];
 const NAO_CADASTRAR = 'as disciplinas oferecidas pelo seu programa, orientações e bancas internas (CAPG), nem os estratos Qualis e indicadores, que o programa calcula';
+/* INTERNACIONALIZAÇÃO NO PAINEL DO PROGRAMA — junta as atividades internacionais de todos os cards
+   nas 4 dimensões da aba "Internacionalização" (ficha Interdisciplinar, item 3.1.1a).
+   classificar(categoria, item) devolve o tipo da aba (ou null se a atividade não é internacional). */
+const ehExterior = v => !!v && !/^(brasil|brazil|br)$/i.test(String(v).trim());
+const INTERNACIONALIZACAO = {
+  titulo: 'Internacionalização (ficha, item 3.1.1a)',
+  dimensoes: INTERNACIONAL,
+  classificar(c, it){
+    const intl = v => v==='Internacional';
+    switch(c){
+      case 'internacional': return it.subtipo;
+      case 'producaoBib': {
+        const t = [];
+        if((it.coautoria||[]).includes('Pesquisador(es) de instituição estrangeira') || ehExterior(it.paisExt)) t.push('Produção bibliográfica em coautoria com pesquisador de instituição estrangeira');
+        if(intl(it.circulacao)) t.push(/livro|cap[ií]tulo/i.test(it.tipoProd||'') ? 'Livro ou capítulo publicado internacionalmente' : 'Publicação em periódico de inserção ou impacto internacional');
+        return t; }
+      case 'producaoTec': return it.coopIntl==='Sim' || ehExterior(it.paisExt) ? 'Produto técnico-tecnológico ou artístico-cultural em cooperação internacional' : null;
+      case 'eventos':
+        if(!(intl(it.abrangencia) || ehExterior(it.pais))) return null;
+        if(/^organiza|comiss/i.test(it.papel||'')) return 'Organização de evento internacional';
+        if(/palestra|confer/i.test(it.papel||'') && ehExterior(it.pais)) return 'Conferência ou palestra ministrada no exterior';
+        return 'Participação em evento técnico-científico internacional';
+      case 'pareceres':
+        if(it.tipoPar==='Banca no exterior' || (/^Banca de/.test(it.tipoPar||'') && ehExterior(it.pais))) return 'Participação em banca acadêmica no exterior';
+        if(it.tipoPar==='Banca no programa com examinador estrangeiro') return 'Banca no programa com examinador de instituição estrangeira';
+        return ehExterior(it.pais) ? 'Revisão de publicação internacional' : null;
+      case 'editorial': return intl(it.circulacao) || ehExterior(it.pais) ? 'Atuação em editoria ou corpo editorial de circulação internacional' : null;
+      case 'comites': return intl(it.abrangencia) || it.tipoCom==='Representação internacional' || ehExterior(it.paisExt) ? 'Participação em diretoria ou comitê internacional' : null;
+      case 'premios': return intl(it.ambito) || ehExterior(it.paisExt) ? 'Prêmio ou reconhecimento internacional' : null;
+      case 'convenios':
+        if(!(intl(it.ambito) || ehExterior(it.paisExt))) return null;
+        if(/empresa|governo|ONG|público-privada/i.test(it.natureza||'')) return 'Parceria com empresa ou organização governamental/não governamental estrangeira';
+        if(/Projeto cooperativo/.test(it.natureza||'')) return 'Coordenação ou participação em projeto internacional';
+        return 'Rede de pesquisa ou acordo internacional com reciprocidade';
+      case 'projetos':
+        if(!(intl(it.ambito) || ehExterior(it.paisExt))) return null;
+        if(it.tipoProj==='Edital submetido') return 'Submissão ou aprovação de edital internacional';
+        if(/Apoio|infraestrutura/i.test(it.tipoProj||'')) return 'Captação de financiamento internacional para a pós-graduação';
+        return 'Coordenação ou participação em projeto internacional';
+    }
+    return null;
+  },
+  pais: it => [it.pais, it.paisExt].find(ehExterior) || ''
+};
 /* Valores em R$ que o painel do docente soma por ano (null = sem esse indicador) */
 const RECURSOS = {cat:'projetos', campo:'valor', rotulo:'Recursos em projetos'};
 
 /* EXEMPLO — docente fictício (anos-base 2025 e 2026) */
 const EXEMPLO_NOME = 'Docente Exemplo (simulação)', EXEMPLO_PROG = 'PPGEX – Programa Fictício de Exemplo';
 const EXEMPLO = {
- producaoBib:[{titulo:'Modelagem fictícia de processos multifásicos', tipoProd:'Artigo em periódico', ano:2026, doi:'10.0000/exemplo.2026.001', veiculo:'Journal of Fictional Engineering', linha:'Linha fictícia A', autores:'Docente Exemplo; Ana Teste da Silva; John Example', coautoria:['Discente(s)','Pesquisador(es) de instituição estrangeira'], destaque:'Sim', justDestaque:'Artigo com coautoria internacional e discente, base do projeto em rede.'}],
+ producaoBib:[{titulo:'Modelagem fictícia de processos multifásicos', tipoProd:'Artigo em periódico', ano:2026, doi:'10.0000/exemplo.2026.001', veiculo:'Journal of Fictional Engineering', circulacao:'Internacional', paisExt:'Estados Unidos', linha:'Linha fictícia A', autores:'Docente Exemplo; Ana Teste da Silva; John Example', coautoria:['Discente(s)','Pesquisador(es) de instituição estrangeira'], destaque:'Sim', justDestaque:'Artigo com coautoria internacional e discente, base do projeto em rede.'}],
  producaoTec:[{titulo:'Software fictício de monitoramento de processos', tipoTec:'Software ou aplicativo', ano:2026, data:'2026-05-10', autores:'Docente Exemplo; Bruno Exemplo', registro:'BR 51 2026 000000-0', situacao:'Concedido ou registrado', titular:'UFSC', maturidade:'Validado', novidade:'Integra sensores de baixo custo a painéis em tempo real.', aplicacao:'Monitoramento em pequenas indústrias.', destaque:'Não'}],
  teses:[{titulo:'Tese fictícia sobre materiais sustentáveis', nivel:'Doutorado', ano:2026, discente:'Ana Teste da Silva', linha:'Linha fictícia A', contribuicao:['Relevância científica','Interdisciplinaridade'], bancaExterna:'Universidade Fictícia do Sul', link:'https://repositorio.exemplo/tese', justificativa:'Originalidade do problema e integração entre duas áreas.'}],
  formacao:[{descricao:'Fenômenos de Transporte (fictícia)', tipoForm:'Docência na graduação', curso:'Engenharia (fictícia)', inicio:'2026-03-01', fim:'2026-07-15', carga:72}],
- internacional:[{titulo:'Missão de pesquisa na Universidade do Porto', subtipo:'Atuação como visitante em IES, centro de pesquisa ou organização estrangeira', instituicao:'Universidade do Porto', pais:'Portugal', inicio:'2026-04-06', fim:'2026-04-24', financiamento:'CAPES-PrInt', reciprocidade:'Sim', resultado:'Plano de trabalho conjunto e artigo em preparação.'}],
+ internacional:[{titulo:'Visita de pesquisa à Universidade do Porto', subtipo:'Atuação como visitante em IES, centro de pesquisa ou organização estrangeira', instituicao:'Universidade do Porto', pais:'Portugal', inicio:'2026-04-06', fim:'2026-04-24', financiamento:'CAPES-PrInt', reciprocidade:'Sim', resultado:'Plano de trabalho conjunto e artigo em preparação.'}],
  convenios:[{titulo:'Rede fictícia de pesquisa em energia', natureza:'Rede ou consórcio', parceiro:'Instituto Fictício de Energia', ambito:'Nacional', idAcordo:'23080.000000/2026-11', reciprocidade:'Sim', inicio:'2026-02-01', fim:'2028-01-31', atividades:'Coordenação do subprojeto de modelagem.'}],
  solidariedade:[{instituicao:'Universidade Federal Fictícia do Norte – PPG em Exemplo', tipoSol:'PROCAD', regiao:'Norte', inicio:'2026-03-01', fim:'2029-02-28', objetivo:'Coorientação e minicurso para programa em consolidação.', resultados:'2 coorientações iniciadas.'}],
  projetos:[{titulo:'Sensores de baixo custo para monitoramento ambiental (fictício)', tipoProj:'Projeto em rede', idProjeto:'SIGPEX 000000', agencia:'Agência Fictícia de Fomento', edital:'Chamada 01/2026', situacao:'Em andamento', inicio:'2026-03-01', fim:'2028-02-28', linha:'Linha fictícia A', areasParceiros:'Computação; Química', discentes:'Sim', valor:150000, resultados:'Protótipo validado em laboratório.'}],
@@ -415,13 +471,17 @@ const CONTAGEM_EXEMPLO = {
 };
 const VARIA_EXEMPLO = {
   producaoBib:{titulo:['Modelagem fictícia de processos multifásicos','Sensores fictícios de baixo custo: uma revisão','Otimização fictícia de redes de distribuição','Capítulo fictício sobre materiais sustentáveis','Aprendizado de máquina fictício aplicado a processos'],
-    tipoProd:['Artigo em periódico','Artigo em periódico','Trabalho completo em anais','Capítulo de livro','Artigo em periódico'], destaque:['Sim','Não','Não','Não','Não']},
+    tipoProd:['Artigo em periódico','Artigo em periódico','Trabalho completo em anais','Capítulo de livro','Artigo em periódico'], destaque:['Sim','Não','Não','Não','Não'],
+    coautoria:[['Discente(s)','Pesquisador(es) de instituição estrangeira'],['Outro(s) docente(s) do programa'],['Discente(s)'],['Egresso(s)'],['Discente(s)','Pesquisador(es) de outra instituição do Brasil']],
+    circulacao:['Internacional','Internacional','Nacional','Nacional','Internacional'], paisExt:['Estados Unidos','','','','']},
   producaoTec:{titulo:['Software fictício de monitoramento de processos','Protótipo fictício de sensor de turbidez'], tipoTec:['Software ou aplicativo','Protótipo']},
   formacao:{descricao:['Fenômenos de Transporte (fictícia)','TCC fictício sobre sensores','IC fictícia em modelagem'], tipoForm:['Docência na graduação','Orientação de TCC','Orientação de IC/IT (PIBIC/PIBITI)']},
-  internacional:{titulo:['Missão de pesquisa na Universidade do Porto','Projeto fictício com a TU Delft'], pais:['Portugal','Países Baixos']},
-  projetos:{titulo:['Sensores de baixo custo para monitoramento ambiental (fictício)','Gêmeos digitais para pequenas indústrias (fictício)'], valor:[150000,90000]},
+  internacional:{titulo:['Visita de pesquisa à Universidade do Porto','Coorientação de doutorando da TU Delft (fictício)'], pais:['Portugal','Países Baixos'],
+    subtipo:['Atuação como visitante em IES, centro de pesquisa ou organização estrangeira','Orientação ou coorientação de estudante estrangeiro']},
   eventos:{evento:['Simpósio Fictício de Engenharia','Congresso Internacional Fictício de Processos','Workshop Fictício de Dados Abertos'], abrangencia:['Nacional','Internacional','Regional']},
-  pareceres:{entidade:['Journal of Fictional Engineering','Agência Fictícia de Fomento – Chamada Universal']},
+  pareceres:{entidade:['Journal of Fictional Engineering','Agência Fictícia de Fomento – Chamada Universal'], pais:['Países Baixos','Brasil']},
+  premios:{ambito:['Internacional','Nacional']},
+  projetos:{titulo:['Sensores de baixo custo para monitoramento ambiental (fictício)','Gêmeos digitais para pequenas indústrias (fictício)'], valor:[150000,90000], ambito:['Nacional','Internacional'], paisExt:['','Alemanha']},
   divulgacao:{titulo:['Entrevista sobre sensores para monitorar rios','Repositório aberto dos dados do projeto (fictício)'], formato:['Entrevista','Repositório aberto']},
   extensao:{titulo:['Robótica nas escolas (fictício)','Oficinas de dados para lideranças comunitárias (fictício)']}
 };

@@ -393,6 +393,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
   .rel .dash-row{grid-template-columns:150px 1fr 28px}
   .rel .evo-grid{grid-template-columns:repeat(4,1fr)}
 }
+.intl-tab td.n{width:70px} .intl-tab td.n span{cursor:default;font-weight:700}
+.intl-zero td{color:#9aa5b1}
 .dash-tip{position:fixed;display:none;z-index:50;background:#1F2A33;color:#fff;font-size:.8rem;line-height:1.4;padding:7px 10px;border-radius:6px;pointer-events:none;max-width:380px;white-space:pre-line}
 .hint{background:var(--warn-2);border-left:4px solid var(--broto);color:var(--warn);padding:10px 14px;border-radius:8px;font-size:.9rem;margin-bottom:12px}
 .stick{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 24px;z-index:5}
@@ -622,6 +624,11 @@ code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:.88em}
       <div id="dashCorpo"></div>
       <h3 style="margin:22px 0 4px">Evolução no quadriênio</h3>
       <div id="dashEvo"></div>
+    </div>
+    <div class="card hidden" id="cardIntl">
+      <div class="row"><h2 id="intlTitulo">Internacionalização</h2><span class="spacer"></span><span class="sub" style="margin:0">Montado sozinho a partir de todos os cards, no ano-base escolhido acima</span></div>
+      <p class="sub">Cada atividade internacional aparece uma vez, no tipo da ficha a que corresponde, mesmo tendo sido cadastrada em outro card (coautoria estrangeira, evento no exterior, acordo, prêmio…). Passe o mouse nos números para ver as atividades.</p>
+      <div id="intlCorpo"></div>
     </div>
   </section>
 </main>
@@ -1118,6 +1125,7 @@ function montarXlsx(pacotes, comStatus){
     ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(aoa.length-1,0), c:aoa[0].length-1}})};
     XLSX.utils.book_append_sheet(wb, ws, abaCat(c));
   });
+  if(comStatus) abaInternacional(wb, pacotes);
   if(!wb.SheetNames.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Sem itens cadastrados']]), 'Vazio');
   return wb;
 }
@@ -1272,6 +1280,7 @@ function renderDashboard(){
     <div class="dash-box"><h3>Atividades por docente</h3><p class="sub" style="margin:0 0 8px">Registros de cada docente; uma atividade coletiva conta para cada participante.</p>${barras(porDoc, 'Importe as respostas para ver este gráfico.')}</div>
   </div>`;
   renderEvolucao();
+  renderInternacional();
 }
 function miniAnos(titulo, valores, o={}){
   const max = Math.max(1, ...valores.filter(x=>x!==null)), H = o.H || 80, fmt = o.fmt || (v=>v);
@@ -1293,6 +1302,42 @@ function renderEvolucao(){
     ${CATEGORIAS.map(c=>miniAnos(c.titulo, serie(l=>atividadesUnidas(l,c).length),
       {tips: tipsAno((l,a)=>{ const it = atividadesUnidas(l,c).map(g=>`${nomeItem(c,g.it)} — ${docentesTxt(g)}`); return listaTip(`${c.titulo} em ${a}: ${it.length}`, it); })})).join('')}
   </div><p class="sub" style="margin-top:6px">“—” = ano sem respostas importadas. Cada gráfico tem sua própria escala.</p>`;
+}
+/* ---------- internacionalização (áreas que definem INTERNACIONALIZACAO) ---------- */
+function atividadesInternacionais(ps){
+  if(typeof INTERNACIONALIZACAO==='undefined') return null;
+  const lista = [];
+  CATEGORIAS.forEach(c=>atividadesUnidas(ps, c).forEach(g=>{
+    let tipos = INTERNACIONALIZACAO.classificar(c.id, g.it); if(!tipos) return;
+    if(!Array.isArray(tipos)) tipos = [tipos];
+    tipos.forEach(tipo=>{ const dim = Object.keys(INTERNACIONALIZACAO.dimensoes).find(d=>INTERNACIONALIZACAO.dimensoes[d].includes(tipo)) || 'Outros';
+      lista.push({dim, tipo, c, g, pais: INTERNACIONALIZACAO.pais(g.it)}); });
+  }));
+  return lista;
+}
+function renderInternacional(){
+  const card = $('#cardIntl'); if(!card) return;
+  const ps = pacotesFiltrados(), lista = atividadesInternacionais(ps);
+  card.classList.toggle('hidden', !lista);
+  if(!lista) return;
+  $('#intlTitulo').textContent = INTERNACIONALIZACAO.titulo || 'Internacionalização';
+  const itemTxt = x => `${nomeItem(x.c, x.g.it)}${x.pais ? ' ('+x.pais+')' : ''} — ${docentesTxt(x.g)} [${x.c.titulo}]`;
+  const paises = new Set(lista.map(x=>x.pais).filter(Boolean));
+  let h = `<div class="kpis">${Object.keys(INTERNACIONALIZACAO.dimensoes).map(d=>{ const l = lista.filter(x=>x.dim===d);
+    return kpi(d, l.length, `${new Set(l.map(x=>x.tipo)).size} de ${INTERNACIONALIZACAO.dimensoes[d].length} tipos`); }).join('')}</div>
+    <p class="sub">${lista.length} registro(s) internacional(is) · ${paises.size} país(es): ${esc([...paises].sort().join(', ') || '—')}</p>
+    <div class="dash-grid">${Object.entries(INTERNACIONALIZACAO.dimensoes).map(([d,tipos])=>`<div class="dash-box"><h3>${esc(d)}</h3>
+      <table class="intl-tab">${tipos.map(t=>{ const l = lista.filter(x=>x.tipo===t);
+        return `<tr class="${l.length?'':'intl-zero'}"><td>${esc(t)}</td><td class="n">${l.length ? `<span data-tip="${esc(listaTip(`${t}: ${l.length}`, l.map(itemTxt)))}">${l.length}</span>` : '0'}</td></tr>`; }).join('')}</table></div>`).join('')}</div>`;
+  $('#intlCorpo').innerHTML = h;
+}
+function abaInternacional(wb, pacotes){
+  const lista = atividadesInternacionais(pacotes); if(!lista) return;
+  const aoa = [['Dimensão','Tipo (ficha 3.1.1a)','Atividade','País','Docentes','Ano-base','Card de origem'],
+    ...lista.map(x=>[x.dim, x.tipo, nomeItem(x.c, x.g.it), x.pais, docentesTxt(x.g), x.g.ano, x.c.titulo])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch:24},{wch:50},{wch:48},{wch:16},{wch:40},{wch:10},{wch:36}];
+  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(aoa.length-1,0), c:aoa[0].length-1}})};
+  XLSX.utils.book_append_sheet(wb, ws, 'Internacionalização');
 }
 function initDashboard(){
   const tip = document.createElement('div'); tip.className = 'dash-tip'; document.body.appendChild(tip);
@@ -1405,6 +1450,8 @@ function gerarRelatorio(ano){
   </div>
   ${sec('Indicadores')}
   <div class="rel-dash">${$('#dashCorpo').innerHTML}<h3 class="rel-h3">Evolução no quadriênio</h3>${$('#dashEvo').innerHTML}</div>
+  ${$('#cardIntl') && !$('#cardIntl').classList.contains('hidden') ? `<div class="rel-quebra"></div>${sec(esc(INTERNACIONALIZACAO.titulo))}<div class="rel-dash">${$('#intlCorpo').innerHTML}</div>
+    ${(()=>{ const l = atividadesInternacionais(ps); return tabelaRel(['Dimensão','Tipo','Atividade','País','Docentes'], l.map(x=>[x.dim, x.tipo, nomeItem(x.c, x.g.it), x.pais, docentesTxt(x.g)]), 'Nenhuma atividade internacional no ano.'); })()}` : ''}
   <div class="rel-quebra"></div>
   ${sec('Atividades informadas pelos docentes')}
   ${ativ.map(a=>`<h3 class="rel-h3">${esc(a.c.titulo)} <span class="sub">(${a.itens.length})</span></h3>${tabelaRel(a.cab, a.lin, 'Nenhum item informado.')}`).join('')}
